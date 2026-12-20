@@ -23,10 +23,14 @@ def _inteiro(ambiente: Mapping[str, str], nome: str, padrao: int) -> int:
 @dataclass(frozen=True)
 class Config:
     camera_indice: int
+    biometria_chave: str | None = None  # validada por cripto.chave_de_base64 no comando que precisa dela
 
     @classmethod
     def de_ambiente(cls, ambiente: Mapping[str, str]) -> "Config":
-        return cls(camera_indice=_inteiro(ambiente, "CAMERA_INDICE", 0))
+        return cls(
+            camera_indice=_inteiro(ambiente, "CAMERA_INDICE", 0),
+            biometria_chave=ambiente.get("BIOMETRIA_CHAVE"),
+        )
 
     @classmethod
     def carregar(cls) -> "Config":

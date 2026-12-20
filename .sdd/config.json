@@ -1,0 +1,122 @@
+{
+  "idioma": "pt-BR",
+  "perfis": [
+    "processo",
+    "java-spring",
+    "react-ts"
+  ],
+  "templateDeSpec": "04-development-spec-system-design-template.md",
+  "branchPrincipal": "master",
+  "pastasDeCodigo": [
+    "face-service/src/**",
+    "face-service/tests/**",
+    "face-service/scripts/**",
+    "scripts/**",
+    "access-api/src/**",
+    "web/src/**"
+  ],
+  "checagens": [
+    {
+      "nome": "python-lint",
+      "comando": "face-service/.venv/Scripts/python.exe -m ruff check face-service scripts --exclude face-service/.venv",
+      "pasta": ".",
+      "limiteErros": 0
+    },
+    {
+      "nome": "web-tipos",
+      "comando": "npx tsc -b",
+      "pasta": "web"
+    },
+    {
+      "nome": "web-lint",
+      "comando": "npx eslint .",
+      "pasta": "web",
+      "limiteErros": 0
+    },
+    {
+      "nome": "python-testes",
+      "comando": "face-service/.venv/Scripts/python.exe -m pytest -q scripts face-service/tests",
+      "pasta": ".",
+      "modo": "completo"
+    },
+    {
+      "nome": "backend-testes",
+      "comando": "./mvnw.cmd -q test",
+      "pasta": "access-api",
+      "modo": "completo"
+    },
+    {
+      "nome": "web-testes",
+      "comando": "npx vitest run",
+      "pasta": "web",
+      "modo": "completo"
+    }
+  ],
+  "testesDaMudanca": {
+    "comando": "node scripts/testes-da-mudanca.mjs {filtros}",
+    "filtro": "{alvo}:{suite}:{arquivo}",
+    "separador": " ",
+    "pasta": ".",
+    "alvos": [
+      {
+        "nome": "python",
+        "pasta": "face-service/tests"
+      },
+      {
+        "nome": "python",
+        "pasta": "scripts"
+      },
+      {
+        "nome": "backend",
+        "pasta": "access-api/src/test"
+      },
+      {
+        "nome": "web",
+        "pasta": "web/src"
+      }
+    ],
+    "fumaca": [
+      "python/face-service/tests/test_ambiente.py",
+      "python/face-service/tests/test_modelos.py",
+      "backend/AccessApiApplicationTests",
+      "web/src/App.test.tsx"
+    ],
+    "timeoutSegundos": 900,
+    "suiteDeTeste": "(?:(?:class|struct|object)\\s+|def\\s+)([A-Za-z_][A-Za-z0-9_]*Tests?|test_\\w+)\\b"
+  },
+  "app": {
+    "url": "http://127.0.0.1:3020",
+    "subir": "docker compose up -d --build",
+    "atualizar": "docker compose up -d --build",
+    "esperaSegundos": 180,
+    "criarUsuario": "",
+    "apagarUsuario": ""
+  },
+  "revisores": {
+    "modelo": "sessao"
+  },
+  "arquivosSensiveis": [
+    "*.env",
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.xlsx",
+    "*.xls",
+    "*.csv",
+    "*.db"
+  ],
+  "palavrasDeAprovacao": [
+    "aprovo",
+    "aprovado",
+    "aprovada",
+    "pode seguir",
+    "manda bala",
+    "pode commitar",
+    "pode comitar",
+    "pode finalizar",
+    "pode fazer o merge"
+  ]
+}

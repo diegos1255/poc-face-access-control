@@ -3,9 +3,11 @@
     python -m face_service catraca                       abre a janela "Catraca" com a webcam (tecla q fecha)
     python -m face_service cadastrar <apelido> [--substituir]
                                                          cadastra o rosto de uma pessoa de teste (só F3 a F5)
+    python -m face_service limpar-medicao                apaga o SQLite e os CSVs da medição
 """
 
 import argparse
+import logging
 import sqlite3
 import sys
 import threading
@@ -21,12 +23,19 @@ from face_service.cadastro import (
     cadastrar_pessoa_de_teste,
 )
 from face_service.camera import Camera, CameraIndisponivel
-from face_service.catraca import AMARELO, Catraca, desenhar_rosto
+from face_service.catraca import AMARELO, Catraca, DecisorLocal, desenhar_rosto
 from face_service.config import Config
 from face_service.cripto import ChaveInvalida, CifradorDeVetor, chave_de_base64
 from face_service.detector import DetectorDeRosto
-from face_service.reconhecedor import Vetorizador
-from face_service.repositorio import BANCO_PADRAO, BiometriaJaCadastrada, RepositorioDeVetores
+from face_service.medicao import limpar_medicao
+from face_service.reconhecedor import Reconhecedor, Vetorizador
+from face_service.repositorio import (
+    BANCO_PADRAO,
+    PASTA_DADOS,
+    BiometriaJaCadastrada,
+    RepositorioDeVetores,
+    VetoresIlegiveis,
+)
 from face_service.texto import escrever
 
 JANELA_CATRACA = "Catraca"
@@ -38,8 +47,22 @@ ALTURA_FAIXA = 90
 
 
 def abrir_catraca(config: Config) -> int:
+    try:
+        repositorio = RepositorioDeVetores(BANCO_PADRAO, CifradorDeVetor(chave_de_base64(config.biometria_chave)))
+        try:
+            vetores, apelidos = repositorio.carregar(), repositorio.apelidos()
+        finally:
+            repositorio.fechar()
+        reconhecedor = Reconhecedor(limiar=config.limiar_semelhanca)
+        reconhecedor.carregar(vetores)
+        decisor = DecisorLocal(Vetorizador(), reconhecedor, apelidos)
+        detector = DetectorDeRosto()
+    except (ChaveInvalida, VetoresIlegiveis, FileNotFoundError, sqlite3.Error) as erro:
+        print(erro, file=sys.stderr)
+        return 1
+    print(f"{len(apelidos)} pessoa(s), {reconhecedor.quantidade} vetor(es), limiar {config.limiar_semelhanca}.")
     camera = Camera(indice=config.camera_indice)
-    catraca = Catraca(camera, DetectorDeRosto())
+    catraca = Catraca(camera, detector, decisor=decisor)
     cv2.namedWindow(JANELA_CATRACA, cv2.WINDOW_AUTOSIZE)
     camera.iniciar()
     try:
@@ -109,6 +132,18 @@ def cadastrar(config: Config, apelido: str, substituir: bool) -> int:
     return 0
 
 
+def limpar() -> int:
+    try:
+        apagados = limpar_medicao(PASTA_DADOS)
+    except PermissionError:
+        print("Um arquivo da medição está em uso: feche a catraca ou o cadastro e rode de novo.", file=sys.stderr)
+        return 1
+    for arquivo in apagados:
+        print(f"apagado: {arquivo.name}")
+    print(f"{len(apagados)} arquivo(s) da medição apagado(s).")
+    return 0
+
+
 def _mostrar_progresso(progresso: Progresso, cancelar: threading.Event) -> None:
     imagem = progresso.quadro.copy()
     if progresso.rosto is not None:
@@ -139,12 +174,20 @@ def main(argv: list[str] | None = None) -> int:
     cadastro = comandos.add_parser("cadastrar", help="cadastra o rosto de uma pessoa de teste")
     cadastro.add_argument("apelido")
     cadastro.add_argument("--substituir", action="store_true", help="troca o rosto já cadastrado")
+    comandos.add_parser("limpar-medicao", help="apaga o SQLite e os CSVs da medição")
     args = parser.parse_args(argv)
-    config = Config.carregar()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    try:
+        config = Config.carregar()
+    except ValueError as erro:
+        print(erro, file=sys.stderr)
+        return 1
     if args.comando == "catraca":
         return abrir_catraca(config)
     if args.comando == "cadastrar":
         return cadastrar(config, args.apelido, args.substituir)
+    if args.comando == "limpar-medicao":
+        return limpar()
     return 2
 
 

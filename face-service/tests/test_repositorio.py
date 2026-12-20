@@ -165,3 +165,11 @@ def test_apelido_com_maiusculas_e_a_mesma_pessoa(banco):
 
     with pytest.raises(BiometriaJaCadastrada):
         repositorio.gravar_pessoa_de_teste("Diego", vetores(3))
+
+
+def test_lista_os_apelidos_por_id(banco):
+    repositorio = RepositorioDeVetores(banco, CifradorDeVetor(CHAVE))
+    diego = repositorio.gravar_pessoa_de_teste("diego", vetores(3))
+    p01 = repositorio.gravar_pessoa_de_teste("p01", vetores(3))
+
+    assert repositorio.apelidos() == {diego: "diego", p01: "p01"}

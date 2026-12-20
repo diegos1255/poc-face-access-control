@@ -20,16 +20,31 @@ def _inteiro(ambiente: Mapping[str, str], nome: str, padrao: int) -> int:
         raise ValueError(f"{nome} precisa ser um número inteiro (veio {valor!r})") from None
 
 
+def _fracao(ambiente: Mapping[str, str], nome: str, padrao: float) -> float:
+    valor = ambiente.get(nome)
+    if valor is None or valor == "":
+        return padrao
+    try:
+        numero = float(valor)
+    except ValueError:
+        numero = -1.0
+    if not 0.0 <= numero <= 1.0:
+        raise ValueError(f"{nome} precisa ser um número de 0 a 1, com ponto (veio {valor!r})")
+    return numero
+
+
 @dataclass(frozen=True)
 class Config:
     camera_indice: int
     biometria_chave: str | None = None  # validada por cripto.chave_de_base64 no comando que precisa dela
+    limiar_semelhanca: float = 0.363
 
     @classmethod
     def de_ambiente(cls, ambiente: Mapping[str, str]) -> "Config":
         return cls(
             camera_indice=_inteiro(ambiente, "CAMERA_INDICE", 0),
             biometria_chave=ambiente.get("BIOMETRIA_CHAVE"),
+            limiar_semelhanca=_fracao(ambiente, "LIMIAR_SEMELHANCA", 0.363),
         )
 
     @classmethod

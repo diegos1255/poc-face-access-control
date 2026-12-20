@@ -19,3 +19,13 @@ def test_indice_invalido_explica_o_erro():
 def test_le_a_chave_da_biometria_sem_validar_na_leitura():
     assert Config.de_ambiente({"BIOMETRIA_CHAVE": "abc"}).biometria_chave == "abc"
     assert Config.de_ambiente({}).biometria_chave is None
+
+
+def test_limiar_de_semelhanca_padrao_e_do_ambiente():
+    assert Config.de_ambiente({}).limiar_semelhanca == 0.363
+    assert Config.de_ambiente({"LIMIAR_SEMELHANCA": "0.41"}).limiar_semelhanca == 0.41
+
+
+def test_limiar_fora_de_0_a_1_e_recusado():
+    with pytest.raises(ValueError, match="LIMIAR_SEMELHANCA"):
+        Config.de_ambiente({"LIMIAR_SEMELHANCA": "1.5"})

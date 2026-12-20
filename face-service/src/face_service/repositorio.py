@@ -94,6 +94,9 @@ class RepositorioDeVetores:
         linha = self._conexao.execute(sql, (normalizar_apelido(apelido),)).fetchone()
         return linha[0] if linha else None
 
+    def apelidos(self) -> dict[str, str]:
+        return dict(self._conexao.execute("SELECT aluno_id, apelido FROM pessoa_teste").fetchall())
+
     def fechar(self) -> None:
         self._conexao.close()
 

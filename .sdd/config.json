@@ -80,6 +80,7 @@
       "python/face-service/tests/test_modelos.py",
       "python/face-service/tests/test_detector.py",
       "python/face-service/tests/test_cripto.py",
+      "python/face-service/tests/test_reconhecedor.py",
       "backend/AccessApiApplicationTests",
       "web/src/App.test.tsx"
     ],

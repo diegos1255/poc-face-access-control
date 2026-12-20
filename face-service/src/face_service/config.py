@@ -1,0 +1,35 @@
+"""Configuração do face-service, lida do .env da raiz do repositório e do ambiente."""
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import find_dotenv, load_dotenv
+
+ENV_DA_RAIZ = Path(__file__).resolve().parents[3] / ".env"
+
+
+def _inteiro(ambiente: Mapping[str, str], nome: str, padrao: int) -> int:
+    valor = ambiente.get(nome)
+    if valor is None or valor == "":
+        return padrao
+    try:
+        return int(valor)
+    except ValueError:
+        raise ValueError(f"{nome} precisa ser um número inteiro (veio {valor!r})") from None
+
+
+@dataclass(frozen=True)
+class Config:
+    camera_indice: int
+
+    @classmethod
+    def de_ambiente(cls, ambiente: Mapping[str, str]) -> "Config":
+        return cls(camera_indice=_inteiro(ambiente, "CAMERA_INDICE", 0))
+
+    @classmethod
+    def carregar(cls) -> "Config":
+        # instalação editável: o .env da raiz do repositório; senão, o primeiro .env a partir da pasta atual
+        load_dotenv(ENV_DA_RAIZ if ENV_DA_RAIZ.exists() else find_dotenv(usecwd=True))
+        return cls.de_ambiente(os.environ)

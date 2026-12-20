@@ -78,6 +78,7 @@
     "fumaca": [
       "python/face-service/tests/test_ambiente.py",
       "python/face-service/tests/test_modelos.py",
+      "python/face-service/tests/test_detector.py",
       "backend/AccessApiApplicationTests",
       "web/src/App.test.tsx"
     ],

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "face-service"
+version = "0.1.0"
+description = "Serviço de reconhecimento facial da POC de catraca (ACAD-01)"
+requires-python = ">=3.12"
+dependencies = [
+    "opencv-python~=5.1.0",
+    "onnxruntime>=1.20",
+    "numpy>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120

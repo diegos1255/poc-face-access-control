@@ -5,6 +5,8 @@ export interface ApiErro {
   code: string
   message: string
   fieldErrors: { field: string; message: string }[]
+  /** Só no 409 ROSTO_DE_OUTRO_ALUNO (REQ-16). */
+  outroAlunoId?: string
 }
 
 export interface Pagina<T> {

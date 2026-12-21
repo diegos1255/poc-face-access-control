@@ -39,9 +39,32 @@ function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode 
   )
 }
 
-/** Detalhe do aluno (REQ-10 e REQ-13): dados com o olhinho, situação, rosto, consentimento e exclusão. */
-export default function DetalheAluno() {
+/** Outro aluno que já tem este rosto (REQ-16): link, com o selo se excluído; ou o aviso do vetor órfão. */
+type RostoDeOutro = { id: string; situacao: SituacaoAluno | null } | { orfao: true }
+
+const ORFAO = 'Este rosto está num cadastro que não existe mais. Avise o administrador.'
+
+function AvisoRostoDeOutro({ outro }: { outro: RostoDeOutro }) {
+  return (
+    <div data-testid="rosto-de-outro" role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      {'orfao' in outro ? ORFAO : (
+        <span className="flex flex-wrap items-center gap-2">
+          <Link to={`/alunos/${outro.id}`} className="font-semibold text-purple-800 hover:underline">Ver o aluno com este rosto</Link>
+          {outro.situacao === 'EXCLUIDO' && <BadgeSituacao situacao="EXCLUIDO" />}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Uma instância por aluno: ao seguir o link para outro aluno, a tela começa do zero. */
+export default function DetalheAlunoDaRota() {
   const { id = '' } = useParams()
+  return <DetalheAluno key={id} id={id} />
+}
+
+/** Detalhe do aluno (REQ-10, REQ-13 e REQ-16): dados com o olhinho, situação, rosto, consentimento e exclusão. */
+function DetalheAluno({ id }: { id: string }) {
   const { mostrar } = useToast()
   const [aluno, setAluno] = useState<AlunoDetalhe | null>(null)
   const [contato, setContato] = useState<Contato | null>(null)
@@ -54,6 +77,7 @@ export default function DetalheAluno() {
   const [confirmar, setConfirmar] = useState<'excluir' | 'revogar' | null>(null)
   const [termo, setTermo] = useState<Termo | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [rostoDeOutro, setRostoDeOutro] = useState<RostoDeOutro | null>(null)
   const navegar = useNavigate()
 
   const carregar = useCallback(() => detalharAluno(id).then(setAluno), [id])
@@ -107,6 +131,7 @@ export default function DetalheAluno() {
 
   async function cadastrar(substituir: boolean) {
     if (cadastrando) return
+    setRostoDeOutro(null)
     setConfirmarDeNovo(false)
     setCadastrando(true)
     try {
@@ -114,11 +139,24 @@ export default function DetalheAluno() {
       mostrar(`Rosto cadastrado com ${amostras} amostras`, 'sucesso')
     } catch (e) {
       mostrar(mensagemDoCadastro(e))
+      const { codigo, outroAlunoId } = extractApiError(e)
+      if (codigo === 'ROSTO_DE_OUTRO_ALUNO' && outroAlunoId) await mostrarRostoDeOutro(outroAlunoId)
     } finally {
       setCadastrando(false)
     }
     // o selo vem do servidor nos dois casos (no timeout ele volta a pendente)
     await carregar().catch(() => mostrar('Não foi possível atualizar a tela; recarregue a página.'))
+  }
+
+  async function mostrarRostoDeOutro(outroId: string) {
+    try {
+      const outro = await detalharAluno(outroId)
+      setRostoDeOutro({ id: outro.id, situacao: outro.situacao })
+    } catch (e) {
+      const naoExiste = isAxiosError(e) && [400, 404].includes(e.response?.status ?? 0)
+      // sem o outro aluno à vista, o link ainda leva à tela dele (que explica o erro)
+      setRostoDeOutro(naoExiste ? { orfao: true } : { id: outroId, situacao: null })
+    }
   }
 
   async function excluir() {
@@ -239,6 +277,7 @@ export default function DetalheAluno() {
           {semConsentimento && !excluido && (
             <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Sem consentimento vigente: o rosto não pode ser cadastrado.</p>
           )}
+          {rostoDeOutro && <AvisoRostoDeOutro outro={rostoDeOutro} />}
           <div className="mt-6">
             <Button carregando={cadastrando} disabled={semConsentimento || excluido}
               onClick={() => (jaCadastrada ? setConfirmarDeNovo(true) : void cadastrar(false))}>

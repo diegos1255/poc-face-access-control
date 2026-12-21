@@ -155,6 +155,70 @@ describe('REQ-10 detalhe do aluno', () => {
     expect(await screen.findByText('Situação alterada para Inadimplente')).toBeInTheDocument()
   })
 
+  it('rosto de outro aluno: toast e link "Ver o aluno com este rosto" para o outro aluno', async () => {
+    vi.mocked(alunos.cadastrarRosto).mockRejectedValue(erroDaApi(409, 'ROSTO_DE_OUTRO_ALUNO',
+      'Este rosto já está cadastrado para outro aluno.', [], 'a-joao'))
+    vi.mocked(alunos.detalharAluno).mockImplementation(async (id) =>
+      id === 'a-joao' ? { ...MARIA_DETALHE, id: 'a-joao', nome: 'João Lima' } : MARIA_DETALHE)
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
+
+    expect(await screen.findByText('Este rosto já está cadastrado para outro aluno.')).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: 'Ver o aluno com este rosto' })
+    expect(link).toHaveAttribute('href', '/alunos/a-joao')
+    expect(screen.queryByText('Excluído')).not.toBeInTheDocument()
+
+    await userEvent.click(link)
+    expect(await screen.findByRole('heading', { name: 'João Lima' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ver o aluno com este rosto' })).not.toBeInTheDocument()
+  })
+
+  it('rosto de aluno excluído: o link vem com o selo "Excluído"', async () => {
+    vi.mocked(alunos.cadastrarRosto).mockRejectedValue(erroDaApi(409, 'ROSTO_DE_OUTRO_ALUNO',
+      'Este rosto já está cadastrado para outro aluno.', [], 'a-ex'))
+    vi.mocked(alunos.detalharAluno).mockImplementation(async (id) =>
+      id === 'a-ex' ? { ...MARIA_DETALHE, id: 'a-ex', nome: 'EXCLUÍDO', situacao: 'EXCLUIDO' } : MARIA_DETALHE)
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
+
+    const aviso = await screen.findByTestId('rosto-de-outro')
+    expect(within(aviso).getByRole('link', { name: 'Ver o aluno com este rosto' })).toBeInTheDocument()
+    expect(within(aviso).getByText('Excluído')).toBeInTheDocument()
+  })
+
+  it('sem conseguir buscar o outro aluno: só o link, sem afirmar a situação', async () => {
+    vi.mocked(alunos.cadastrarRosto).mockRejectedValue(erroDaApi(409, 'ROSTO_DE_OUTRO_ALUNO',
+      'Este rosto já está cadastrado para outro aluno.', [], 'a-joao'))
+    vi.mocked(alunos.detalharAluno).mockImplementation(async (id) => {
+      if (id === 'a-joao') throw erroDaApi(500, 'ERRO_INTERNO', 'erro interno')
+      return MARIA_DETALHE
+    })
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
+
+    const aviso = await screen.findByTestId('rosto-de-outro')
+    expect(within(aviso).getByRole('link', { name: 'Ver o aluno com este rosto' })).toHaveAttribute('href', '/alunos/a-joao')
+    expect(within(aviso).queryByText(/Excluído|Ativo/)).not.toBeInTheDocument()
+  })
+
+  it('rosto num cadastro que não existe mais: aviso sem link', async () => {
+    vi.mocked(alunos.cadastrarRosto).mockRejectedValue(erroDaApi(409, 'ROSTO_DE_OUTRO_ALUNO',
+      'Este rosto já está cadastrado para outro aluno.', [], 'a-orfao'))
+    vi.mocked(alunos.detalharAluno).mockImplementation(async (id) => {
+      if (id === 'a-orfao') throw erroDaApi(404, 'NAO_ENCONTRADO', 'aluno não encontrado')
+      return MARIA_DETALHE
+    })
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
+
+    expect(await screen.findByText('Este rosto está num cadastro que não existe mais. Avise o administrador.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ver o aluno com este rosto' })).not.toBeInTheDocument()
+  })
+
   it('excluir: confirma, chama o DELETE, avisa "Aluno excluído" e volta para a lista', async () => {
     vi.mocked(alunos.excluirAluno).mockResolvedValue({ pendente: false })
     vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 1, tamanho: 20, totalItens: 0, totalPaginas: 0 })

@@ -5,6 +5,7 @@ export interface ErroDaTela {
   mensagem: string
   campos: Record<string, string>
   codigo?: string
+  outroAlunoId?: string
 }
 
 export const MUITAS_TENTATIVAS = 'Muitas tentativas. Tente de novo em 15 minutos.'
@@ -19,7 +20,7 @@ export function extractApiError(erro: unknown): ErroDaTela {
     if (corpo && typeof corpo === 'object' && typeof corpo.message === 'string') {
       const campos: Record<string, string> = {}
       for (const { field, message } of corpo.fieldErrors ?? []) campos[field] ??= message
-      return { mensagem: corpo.message, campos, codigo: corpo.code }
+      return { mensagem: corpo.message, campos, codigo: corpo.code, outroAlunoId: corpo.outroAlunoId }
     }
     // sem resposta, ou o nginx sem a access-api atrás (502/503/504 com página HTML)
     if (!erro.response || [502, 503, 504].includes(erro.response.status)) return { mensagem: SEM_CONEXAO, campos: {} }

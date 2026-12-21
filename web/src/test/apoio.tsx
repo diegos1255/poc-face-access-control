@@ -22,11 +22,12 @@ export function renderizar(caminho = '/') {
 }
 
 /** Erro do axios com o payload padrão da access-api (JS-14). */
-export function erroDaApi(status: number, code: string, message: string, fieldErrors: { field: string; message: string }[] = []) {
+export function erroDaApi(status: number, code: string, message: string, fieldErrors: { field: string; message: string }[] = [],
+  outroAlunoId?: string) {
   const config = { headers: new AxiosHeaders() }
   return new AxiosError(message, String(status), config, null, {
     status, statusText: '', headers: {}, config,
-    data: { timestamp: '2026-12-21T10:00:00-03:00', status, code, message, fieldErrors },
+    data: { timestamp: '2026-12-21T10:00:00-03:00', status, code, message, fieldErrors, ...(outroAlunoId ? { outroAlunoId } : {}) },
   })
 }
 

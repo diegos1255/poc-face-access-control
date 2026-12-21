@@ -36,3 +36,12 @@ def test_sem_internet_termina_com_codigo_1_e_orientacao(monkeypatch, capsys):
 
     assert script.main() == 1
     assert "confira a internet e rode de novo" in capsys.readouterr().err
+
+
+def test_sem_o_modelo_de_vivacidade_orienta_a_converter(monkeypatch, tmp_path, capsys):
+    script = carregar_script()
+    monkeypatch.setattr(script, "baixar_todos", lambda _pasta: None)
+    monkeypatch.setattr(script, "MODELO_VIVACIDADE", tmp_path / "minifasnet.onnx")
+
+    assert script.main() == 1
+    assert "converter_minifasnet.py" in capsys.readouterr().out

@@ -202,12 +202,12 @@ def test_nenhuma_imagem_fora_da_pasta_de_imagens_de_teste():
     """PJ-01: rosto nenhum vai para o disco. Só as fotos de domínio público dos testes existem."""
     raiz = Path(__file__).resolve().parents[1]
     extensoes = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-    ignoradas = {".venv", "imagens", "__pycache__", "models"}
+    ignoradas = {"imagens", "__pycache__", "models"}
 
-    achadas = [
-        caminho
-        for caminho in raiz.rglob("*")
-        if caminho.suffix.lower() in extensoes and not ignoradas.intersection(caminho.relative_to(raiz).parts)
-    ]
+    def ignorada(caminho: Path) -> bool:
+        partes = caminho.relative_to(raiz).parts
+        return bool(ignoradas.intersection(partes)) or any(parte.startswith(".venv") for parte in partes)
+
+    achadas = [caminho for caminho in raiz.rglob("*") if caminho.suffix.lower() in extensoes and not ignorada(caminho)]
 
     assert achadas == []

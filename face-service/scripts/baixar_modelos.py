@@ -7,6 +7,7 @@ import sys
 import urllib.error
 
 from face_service.modelos import PASTA_MODELOS, ModeloCorrompido, baixar_todos
+from face_service.vivacidade import MODELO_VIVACIDADE
 
 
 def main() -> int:
@@ -19,6 +20,10 @@ def main() -> int:
         print(f"não consegui baixar os modelos ({erro}); confira a internet e rode de novo", file=sys.stderr)
         return 1
     print(f"modelos prontos em {PASTA_MODELOS}")
+    if not MODELO_VIVACIDADE.exists():
+        # o MiniFASNet não tem ONNX oficial para baixar: é convertido uma vez a partir do PyTorch (D-3)
+        print(f"falta {MODELO_VIVACIDADE.name}: rode scripts/converter_minifasnet.py (instruções no topo dele)")
+        return 1
     return 0
 
 

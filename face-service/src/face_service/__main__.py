@@ -11,6 +11,7 @@ import logging
 import sqlite3
 import sys
 import threading
+from datetime import datetime
 
 import cv2
 
@@ -27,7 +28,8 @@ from face_service.catraca import AMARELO, Catraca, DecisorLocal, desenhar_rosto
 from face_service.config import Config
 from face_service.cripto import ChaveInvalida, CifradorDeVetor, chave_de_base64
 from face_service.detector import DetectorDeRosto
-from face_service.medicao import limpar_medicao
+from face_service.medicao import CSV_FRAUDE, RELATORIO_FRAUDE, limpar_medicao, registrar_limpeza
+from face_service.modelos import ModeloCorrompido
 from face_service.reconhecedor import Reconhecedor, Vetorizador
 from face_service.repositorio import (
     BANCO_PADRAO,
@@ -37,6 +39,7 @@ from face_service.repositorio import (
     VetoresIlegiveis,
 )
 from face_service.texto import escrever
+from face_service.vivacidade import AvaliadorDeVivacidade, SequenciaDeVivacidade
 
 JANELA_CATRACA = "Catraca"
 JANELA_CADASTRO = "Cadastro"
@@ -57,12 +60,17 @@ def abrir_catraca(config: Config) -> int:
         reconhecedor.carregar(vetores)
         decisor = DecisorLocal(Vetorizador(), reconhecedor, apelidos)
         detector = DetectorDeRosto()
-    except (ChaveInvalida, VetoresIlegiveis, FileNotFoundError, sqlite3.Error) as erro:
+        vivacidade = AvaliadorDeVivacidade()
+    except (ChaveInvalida, VetoresIlegiveis, FileNotFoundError, ModeloCorrompido, sqlite3.Error) as erro:
         print(erro, file=sys.stderr)
         return 1
-    print(f"{len(apelidos)} pessoa(s), {reconhecedor.quantidade} vetor(es), limiar {config.limiar_semelhanca}.")
+    print(
+        f"{len(apelidos)} pessoa(s), {reconhecedor.quantidade} vetor(es), limiar {config.limiar_semelhanca}, "
+        f"vivacidade {config.limiar_vivacidade} em {config.quadros_reais} quadros seguidos."
+    )
     camera = Camera(indice=config.camera_indice)
-    catraca = Catraca(camera, detector, decisor=decisor)
+    sequencia = SequenciaDeVivacidade(config.limiar_vivacidade, config.quadros_reais)
+    catraca = Catraca(camera, detector, decisor=decisor, vivacidade=vivacidade, sequencia=sequencia)
     cv2.namedWindow(JANELA_CATRACA, cv2.WINDOW_AUTOSIZE)
     camera.iniciar()
     try:
@@ -91,8 +99,9 @@ def cadastrar(config: Config, apelido: str, substituir: bool) -> int:
 
     try:
         detector, vetorizador = DetectorDeRosto(), Vetorizador()
+        avaliar = qualidade.AvaliadorDeQualidade(AvaliadorDeVivacidade(), config.limiar_vivacidade)
         repositorio = RepositorioDeVetores(BANCO_PADRAO, cifrador)
-    except (FileNotFoundError, sqlite3.Error) as erro:
+    except (FileNotFoundError, ModeloCorrompido, sqlite3.Error) as erro:
         print(erro, file=sys.stderr)
         return 1
     camera = Camera(indice=config.camera_indice)
@@ -100,7 +109,7 @@ def cadastrar(config: Config, apelido: str, substituir: bool) -> int:
     amostragem = Amostragem(
         camera,
         detector,
-        qualidade.avaliar,
+        avaliar,
         vetorizador,
         cancelar=cancelar,
         ao_ver=lambda progresso: _mostrar_progresso(progresso, cancelar),
@@ -132,7 +141,14 @@ def cadastrar(config: Config, apelido: str, substituir: bool) -> int:
     return 0
 
 
-def limpar() -> int:
+def limpar(forcar: bool) -> int:
+    if (PASTA_DADOS / CSV_FRAUDE).exists() and not RELATORIO_FRAUDE.exists() and not forcar:
+        print(
+            "Há uma coleta de fraude sem relatório: gere com scripts/medir_fraude.py relatorio antes de limpar, "
+            "ou use --forcar para apagar mesmo assim.",
+            file=sys.stderr,
+        )
+        return 1
     try:
         apagados = limpar_medicao(PASTA_DADOS)
     except PermissionError:
@@ -141,6 +157,8 @@ def limpar() -> int:
     for arquivo in apagados:
         print(f"apagado: {arquivo.name}")
     print(f"{len(apagados)} arquivo(s) da medição apagado(s).")
+    if not registrar_limpeza(RELATORIO_FRAUDE, len(apagados), datetime.now().strftime("%Y-%m-%d %H:%M")):
+        print(f"{RELATORIO_FRAUDE.name} não existe; a limpeza não foi registrada no relatório.")
     return 0
 
 
@@ -174,7 +192,8 @@ def main(argv: list[str] | None = None) -> int:
     cadastro = comandos.add_parser("cadastrar", help="cadastra o rosto de uma pessoa de teste")
     cadastro.add_argument("apelido")
     cadastro.add_argument("--substituir", action="store_true", help="troca o rosto já cadastrado")
-    comandos.add_parser("limpar-medicao", help="apaga o SQLite e os CSVs da medição")
+    limpeza = comandos.add_parser("limpar-medicao", help="apaga o SQLite e os CSVs da medição")
+    limpeza.add_argument("--forcar", action="store_true", help="apaga mesmo com coleta de fraude sem relatório")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
@@ -187,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.comando == "cadastrar":
         return cadastrar(config, args.apelido, args.substituir)
     if args.comando == "limpar-medicao":
-        return limpar()
+        return limpar(args.forcar)
     return 2
 
 

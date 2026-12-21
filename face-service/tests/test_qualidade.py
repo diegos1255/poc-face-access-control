@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from face_service.detector import Rosto
-from face_service.qualidade import Medidas, avaliar_medidas, medir
+from face_service.qualidade import AvaliadorDeQualidade, Medidas, avaliar_medidas, medir
 
 BOAS = Medidas(altura=200, nitidez=150.0, brilho=120.0, desvio_nariz=0.05)
 
@@ -98,3 +98,31 @@ def test_caixa_que_passa_da_borda_e_recortada_sem_erro():
     medidas = medir(imagem, rosto(caixa=(-30.0, 600.0, 160.0, 200.0)))
 
     assert medidas.brilho == pytest.approx(120.0)
+
+
+def test_amostra_com_vivacidade_baixa_e_recusada():
+    qualidade = avaliar_medidas(com(vivacidade=0.50))
+
+    assert not qualidade.ok
+    assert qualidade.motivos == ("não parece uma pessoa real",)
+
+
+def test_vivacidade_no_limiar_passa():
+    assert avaliar_medidas(com(vivacidade=0.80)).ok
+
+
+def test_avaliador_com_vivacidade_mede_e_recusa():
+    imagem = np.full((720, 1280, 3), 120, dtype=np.uint8)
+    imagem[100:300:2, 100:260] = 200  # nítido e com brilho bom
+    avaliador = AvaliadorDeQualidade(vivacidade=lambda _q, _r: 0.3, limiar_vivacidade=0.80)
+
+    qualidade = avaliador(imagem, rosto())
+
+    assert qualidade.motivos == ("não parece uma pessoa real",)
+
+
+def test_avaliador_sem_vivacidade_nao_cobra_vivacidade():
+    imagem = np.full((720, 1280, 3), 120, dtype=np.uint8)
+    imagem[100:300:2, 100:260] = 200
+
+    assert AvaliadorDeQualidade()(imagem, rosto()).ok

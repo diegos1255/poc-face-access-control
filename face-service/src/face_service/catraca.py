@@ -4,7 +4,7 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Protocol
 
@@ -15,6 +15,7 @@ from face_service.camera import ALTURA, LARGURA, AbrindoCamera, CameraIndisponiv
 from face_service.detector import Rosto
 from face_service.reconhecedor import Identificacao
 from face_service.texto import escrever
+from face_service.vivacidade import FRAUDE, REAL, SequenciaDeVivacidade
 
 AZUL = (255, 0, 0)  # BGR
 AMARELO = (0, 220, 255)
@@ -27,6 +28,9 @@ FAIXA_SEGUNDOS = 3.0
 ALTURA_FAIXA = 80
 LIBERADO = "LIBERADO"
 NEGADO = "NEGADO"
+OK = "OK"
+DESCONHECIDO = "DESCONHECIDO"
+TEXTO_FRAUDE = f"{NEGADO} — foto ou tela detectada"
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +48,9 @@ class Decisao:
     resultado: str  # LIBERADO ou NEGADO
     texto: str  # o que a faixa mostra, ex.: "LIBERADO — diego"
     aluno_id: str | None
-    semelhanca: float
+    semelhanca: float | None  # None quando nem chegou ao 1:N (fraude)
+    motivo: str  # OK, DESCONHECIDO ou FRAUDE (os mesmos do POST /api/acessos)
+    vivacidade: float | None = None
 
 
 class Decisor(Protocol):
@@ -71,9 +77,9 @@ class DecisorLocal:
     def decidir(self, quadro: np.ndarray, rosto: Rosto) -> Decisao:
         identificacao = self._reconhecedor.identificar(self._vetorizar(quadro, rosto))
         if identificacao.aluno_id is None:
-            return Decisao(NEGADO, f"{NEGADO} — desconhecido", None, identificacao.semelhanca)
+            return Decisao(NEGADO, f"{NEGADO} — desconhecido", None, identificacao.semelhanca, DESCONHECIDO)
         nome = self._apelidos.get(identificacao.aluno_id, "aluno")
-        return Decisao(LIBERADO, f"{LIBERADO} — {nome}", identificacao.aluno_id, identificacao.semelhanca)
+        return Decisao(LIBERADO, f"{LIBERADO} — {nome}", identificacao.aluno_id, identificacao.semelhanca, OK)
 
 
 @dataclass
@@ -106,11 +112,17 @@ class Catraca:
         camera: FonteDeQuadros,
         detector: Detector,
         decisor: Decisor | None = None,
+        vivacidade: Callable[[np.ndarray, Rosto], float] | None = None,
+        sequencia: SequenciaDeVivacidade | None = None,
         relogio: Callable[[], float] = time.monotonic,
     ):
         self._camera = camera
         self._detector = detector
         self._decisor = decisor
+        self._vivacidade = vivacidade
+        self._sequencia = sequencia or SequenciaDeVivacidade()
+        self._inicio_tentativa: float | None = None  # primeiro quadro da tentativa atual (para o tempo)
+        self._inicio_quadro = 0.0
         self._relogio = relogio
         self._contador = ContadorDeQuadros(relogio)
         self._faixa: Decisao | None = None
@@ -125,12 +137,17 @@ class Catraca:
         except CameraIndisponivel:
             return Tela(tela_de_aviso(MSG_CAMERA_INDISPONIVEL), mensagem=MSG_CAMERA_INDISPONIVEL)
         inicio = self._relogio()
+        self._inicio_quadro = inicio
         rosto = self._detector.detectar_maior(quadro)
         if self._faixa is not None and inicio >= self._faixa_ate:
             self._faixa = None
+        if rosto is None:
+            self._recomecar_tentativa()
         # enquanto a faixa está na tela, não decide de novo
-        if rosto is not None and self._decisor is not None and self._faixa is None:
-            self._decidir(quadro, rosto, inicio)
+        elif self._decisor is not None and self._faixa is None:
+            if self._inicio_tentativa is None:
+                self._inicio_tentativa = inicio
+            self._tentar(quadro, rosto)
         if rosto is not None:
             desenhar_rosto(quadro, rosto)
         if self._faixa is not None:
@@ -142,16 +159,40 @@ class Catraca:
         cv2.putText(quadro, canto, (16, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.9, AMARELO, 2)
         return Tela(quadro, rosto=rosto, decisao=self._faixa, tempo_ms=self._tempo_ms)
 
-    def _decidir(self, quadro: np.ndarray, rosto: Rosto, inicio: float) -> None:
-        decisao = self._decisor.decidir(quadro, rosto)
+    def _tentar(self, quadro: np.ndarray, rosto: Rosto) -> None:
+        """Sem vivacidade, decide no quadro. Com ela, só vai ao 1:N depois de N quadros reais seguidos."""
+        if self._vivacidade is None:
+            self._mostrar(self._decisor.decidir(quadro, rosto))
+            return
+        vivacidade = self._vivacidade(quadro, rosto)
+        estado = self._sequencia.registrar(vivacidade)
+        if estado == FRAUDE:
+            self._mostrar(Decisao(NEGADO, TEXTO_FRAUDE, None, None, FRAUDE, vivacidade))
+        elif estado == REAL:
+            self._mostrar(replace(self._decisor.decidir(quadro, rosto), vivacidade=vivacidade))
+
+    def _mostrar(self, decisao: Decisao) -> None:
         fim = self._relogio()
-        self._tempo_ms = round((fim - inicio) * 1000)
+        # tempo_ms: desde o 1º quadro da tentativa (inclui esperar os quadros reais seguidos);
+        # tempo_quadro_ms: só o quadro que decidiu (detecção, vivacidade e 1:N)
+        self._tempo_ms = round((fim - self._inicio_tentativa) * 1000)
+        tempo_quadro_ms = round((fim - self._inicio_quadro) * 1000)
         self._faixa, self._faixa_ate = decisao, fim + FAIXA_SEGUNDOS
-        # PJ-04: só id, resultado, semelhança e tempo; nunca nome nem apelido
+        self._recomecar_tentativa()
+        # PJ-04: só id, resultado, motivo, semelhança, vivacidade e tempo; nunca nome nem apelido
         log.info(
-            "passagem resultado=%s aluno_id=%s semelhanca=%.3f tempo_ms=%d",
-            decisao.resultado, decisao.aluno_id, decisao.semelhanca, self._tempo_ms,
+            "passagem resultado=%s motivo=%s aluno_id=%s semelhanca=%s vivacidade=%s tempo_ms=%d tempo_quadro_ms=%d",
+            decisao.resultado, decisao.motivo, decisao.aluno_id,
+            _tres_casas(decisao.semelhanca), _tres_casas(decisao.vivacidade), self._tempo_ms, tempo_quadro_ms,
         )
+
+    def _recomecar_tentativa(self) -> None:
+        self._inicio_tentativa = None
+        self._sequencia.reiniciar()
+
+
+def _tres_casas(valor: float | None) -> str:
+    return "-" if valor is None else f"{valor:.3f}"
 
 
 def desenhar_rosto(imagem: np.ndarray, rosto: Rosto) -> None:

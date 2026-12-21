@@ -1,7 +1,8 @@
 """Qualidade da amostra do cadastro (CMP-03). Valores iniciais da spec; os finais vão no resumo da F3."""
 
 import math
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -19,6 +20,8 @@ IMAGEM_TREMIDA = "imagem tremida"
 POUCA_LUZ = "pouca luz"
 LUZ_DEMAIS = "luz demais"
 OLHE_PARA_A_CAMERA = "olhe para a câmera"
+NAO_PARECE_REAL = "não parece uma pessoa real"
+LIMIAR_VIVACIDADE_PADRAO = 0.80
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class Medidas:
     nitidez: float  # variância do Laplaciano no recorte cinza
     brilho: float  # média do recorte cinza
     desvio_nariz: float
+    vivacidade: float | None = None  # a partir da F5 (CMP-04); None quando não foi medida
 
 
 @dataclass(frozen=True)
@@ -48,7 +52,7 @@ def medir(quadro: np.ndarray, rosto: Rosto) -> Medidas:
     )
 
 
-def avaliar_medidas(medidas: Medidas) -> Qualidade:
+def avaliar_medidas(medidas: Medidas, limiar_vivacidade: float = LIMIAR_VIVACIDADE_PADRAO) -> Qualidade:
     motivos = []
     if medidas.altura < ALTURA_MINIMA:
         motivos.append(ROSTO_PEQUENO)
@@ -60,11 +64,32 @@ def avaliar_medidas(medidas: Medidas) -> Qualidade:
         motivos.append(LUZ_DEMAIS)
     if medidas.desvio_nariz > DESVIO_NARIZ_MAXIMO:
         motivos.append(OLHE_PARA_A_CAMERA)
+    # limiar inclusivo, com folga para o float32 do modelo
+    if medidas.vivacidade is not None and medidas.vivacidade < limiar_vivacidade - 1e-6:
+        motivos.append(NAO_PARECE_REAL)
     return Qualidade(ok=not motivos, motivos=tuple(motivos))
 
 
 def avaliar(quadro: np.ndarray, rosto: Rosto) -> Qualidade:
     return avaliar_medidas(medir(quadro, rosto))
+
+
+class AvaliadorDeQualidade:
+    """Qualidade da amostra do cadastro; com `vivacidade`, recusa foto, tela e vídeo (F5)."""
+
+    def __init__(
+        self,
+        vivacidade: Callable[[np.ndarray, Rosto], float] | None = None,
+        limiar_vivacidade: float = LIMIAR_VIVACIDADE_PADRAO,
+    ):
+        self._vivacidade = vivacidade
+        self._limiar_vivacidade = limiar_vivacidade
+
+    def __call__(self, quadro: np.ndarray, rosto: Rosto) -> Qualidade:
+        medidas = medir(quadro, rosto)
+        if self._vivacidade is not None:
+            medidas = replace(medidas, vivacidade=self._vivacidade(quadro, rosto))
+        return avaliar_medidas(medidas, self._limiar_vivacidade)
 
 
 def _recorte(quadro: np.ndarray, rosto: Rosto) -> np.ndarray:

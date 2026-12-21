@@ -29,3 +29,16 @@ def test_limiar_de_semelhanca_padrao_e_do_ambiente():
 def test_limiar_fora_de_0_a_1_e_recusado():
     with pytest.raises(ValueError, match="LIMIAR_SEMELHANCA"):
         Config.de_ambiente({"LIMIAR_SEMELHANCA": "1.5"})
+
+
+def test_vivacidade_padrao_e_do_ambiente():
+    padrao = Config.de_ambiente({})
+    assert (padrao.limiar_vivacidade, padrao.quadros_reais) == (0.80, 3)
+
+    lida = Config.de_ambiente({"LIMIAR_VIVACIDADE": "0.9", "QUADROS_REAIS": "5"})
+    assert (lida.limiar_vivacidade, lida.quadros_reais) == (0.9, 5)
+
+
+def test_quadros_reais_precisa_ser_pelo_menos_1():
+    with pytest.raises(ValueError, match="QUADROS_REAIS"):
+        Config.de_ambiente({"QUADROS_REAIS": "0"})

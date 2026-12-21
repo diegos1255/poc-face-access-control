@@ -14,6 +14,7 @@ from face_service.catraca import (
 )
 from face_service.detector import Rosto
 from face_service.reconhecedor import Identificacao
+from face_service.vivacidade import SequenciaDeVivacidade
 from tests.falsos.camera_falsa import CameraFalsa, CapturaFalsa, RelogioFalso
 
 QUADRO = np.zeros((720, 1280, 3), dtype=np.uint8)
@@ -124,7 +125,9 @@ class DecisorFalso:
         return self.decisao
 
 
-LIBERADO_DIEGO = Decisao(resultado="LIBERADO", texto="LIBERADO — diego", aluno_id="id-diego", semelhanca=0.81)
+LIBERADO_DIEGO = Decisao(
+    resultado="LIBERADO", texto="LIBERADO — diego", aluno_id="id-diego", semelhanca=0.81, motivo="OK"
+)
 
 
 def catraca_com(decisor, rosto=ROSTO, relogio=None, quadros=20):
@@ -145,7 +148,9 @@ def test_rosto_identificado_mostra_faixa_verde_com_o_nome_e_o_tempo():
 
 
 def test_negado_mostra_faixa_vermelha():
-    negado = Decisao(resultado="NEGADO", texto="NEGADO — desconhecido", aluno_id=None, semelhanca=0.2)
+    negado = Decisao(
+        resultado="NEGADO", texto="NEGADO — desconhecido", aluno_id=None, semelhanca=0.2, motivo="DESCONHECIDO"
+    )
     catraca, _ = catraca_com(DecisorFalso(negado))
 
     tela = catraca.passo()
@@ -197,13 +202,13 @@ def test_decisor_local_libera_com_o_apelido():
 
     decisao = decisor.decidir(QUADRO, ROSTO)
 
-    assert decisao == Decisao("LIBERADO", "LIBERADO — diego", "id-1", 0.8123)
+    assert decisao == Decisao("LIBERADO", "LIBERADO — diego", "id-1", 0.8123, "OK")
 
 
 def test_decisor_local_nega_desconhecido():
     decisor = DecisorLocal(lambda _q, _r: VETOR, ReconhecedorFixo(Identificacao(None, 0.21)), {})
 
-    assert decisor.decidir(QUADRO, ROSTO) == Decisao("NEGADO", "NEGADO — desconhecido", None, 0.21)
+    assert decisor.decidir(QUADRO, ROSTO) == Decisao("NEGADO", "NEGADO — desconhecido", None, 0.21, "DESCONHECIDO")
 
 
 def test_decisor_local_sem_apelido_mostra_aluno():
@@ -221,3 +226,110 @@ class ReconhecedorFixo:
 
     def identificar(self, _vetor) -> Identificacao:
         return self.identificacao
+
+
+# ---- vivacidade antes do 1:N (F5, REQ-06) ---------------------------------------------------------------
+
+class VivacidadeEmSequencia:
+    def __init__(self, valores: list[float]):
+        self.valores = list(valores)
+
+    def __call__(self, _quadro, _rosto) -> float:
+        return self.valores.pop(0)
+
+
+def catraca_com_vivacidade(valores: list[float], decisor=None, rosto=ROSTO):
+    decisor = decisor or DecisorFalso(LIBERADO_DIEGO)
+    camera = CameraFalsa([QUADRO.copy() for _ in range(len(valores))])
+    catraca = Catraca(
+        camera,
+        DetectorFalso(rosto),
+        decisor=decisor,
+        vivacidade=VivacidadeEmSequencia(valores),
+        sequencia=SequenciaDeVivacidade(limiar=0.80, quadros_reais=3),
+        relogio=RelogioFalso(),
+    )
+    return catraca, decisor
+
+
+def test_3_quadros_reais_seguidos_chamam_o_reconhecedor():
+    catraca, decisor = catraca_com_vivacidade([0.95, 0.91, 0.88])
+
+    telas = [catraca.passo() for _ in range(3)]
+
+    assert decisor.chamadas == 1
+    assert telas[-1].decisao.texto == "LIBERADO — diego"
+    assert telas[-1].decisao.vivacidade == 0.88
+
+
+def test_quadro_falso_no_meio_nao_chama_o_reconhecedor():
+    catraca, decisor = catraca_com_vivacidade([0.95, 0.42, 0.93])
+
+    telas = [catraca.passo() for _ in range(3)]
+
+    assert decisor.chamadas == 0
+    assert telas[-1].decisao is None
+
+
+def test_3_quadros_falsos_viram_fraude_sem_chamar_o_reconhecedor(caplog):
+    catraca, decisor = catraca_com_vivacidade([0.42, 0.35, 0.51])
+
+    with caplog.at_level(logging.INFO, logger="face_service.catraca"):
+        telas = [catraca.passo() for _ in range(3)]
+
+    assert decisor.chamadas == 0
+    assert telas[-1].decisao.texto == "NEGADO — foto ou tela detectada"
+    assert telas[-1].decisao.motivo == "FRAUDE"
+    assert tuple(telas[-1].imagem[-10, 10]) == VERMELHO_NEGADO
+    assert "motivo=FRAUDE" in caplog.text
+
+
+def test_rosto_que_some_recomeca_a_sequencia():
+    decisor = DecisorFalso(LIBERADO_DIEGO)
+    detector = DetectorEmSequencia([ROSTO, ROSTO, None, ROSTO, ROSTO])
+    catraca = Catraca(
+        CameraFalsa([QUADRO.copy() for _ in range(5)]),
+        detector,
+        decisor=decisor,
+        vivacidade=lambda _q, _r: 0.9,
+        sequencia=SequenciaDeVivacidade(limiar=0.80, quadros_reais=3),
+        relogio=RelogioFalso(),
+    )
+
+    for _ in range(5):
+        catraca.passo()
+
+    assert decisor.chamadas == 0
+
+
+class DetectorEmSequencia:
+    def __init__(self, rostos):
+        self.rostos = list(rostos)
+
+    def detectar_maior(self, _quadro):
+        return self.rostos.pop(0)
+
+
+def test_log_tem_o_tempo_da_tentativa_e_o_do_quadro_que_decidiu(caplog):
+    relogio = RelogioFalso()
+
+    class VivacidadeQueLeva:
+        def __call__(self, _q, _r):
+            relogio.agora += 0.1
+            return 0.9
+
+    catraca = Catraca(
+        CameraFalsa([QUADRO.copy() for _ in range(3)]),
+        DetectorFalso(ROSTO),
+        decisor=DecisorFalso(LIBERADO_DIEGO),
+        vivacidade=VivacidadeQueLeva(),
+        sequencia=SequenciaDeVivacidade(limiar=0.80, quadros_reais=3),
+        relogio=relogio,
+    )
+
+    with caplog.at_level(logging.INFO, logger="face_service.catraca"):
+        for _ in range(3):
+            catraca.passo()
+
+    assert "tempo_ms=300" in caplog.text
+    assert "tempo_quadro_ms=100" in caplog.text

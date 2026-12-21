@@ -56,3 +56,34 @@ def test_limpar_medicao_com_banco_aberto_explica(monkeypatch, tmp_path, capsys):
 
     assert main(["limpar-medicao"]) == 1
     assert "feche a catraca" in capsys.readouterr().err
+
+
+def test_limpar_medicao_registra_no_relatorio_de_fraude(monkeypatch, tmp_path):
+    (tmp_path / "biometria.db").write_bytes(b"x")
+    relatorio = tmp_path / "fraude.md"
+    relatorio.write_text("# Fraude\n", encoding="utf-8")
+    monkeypatch.setattr("face_service.__main__.PASTA_DADOS", tmp_path)
+    monkeypatch.setattr("face_service.__main__.RELATORIO_FRAUDE", relatorio)
+
+    assert main(["limpar-medicao"]) == 0
+    assert "1 arquivo(s) apagado(s)" in relatorio.read_text(encoding="utf-8")
+
+
+def test_limpar_medicao_sem_relatorio_de_fraude_com_csv_pendente_recusa(monkeypatch, tmp_path, capsys):
+    (tmp_path / "medicao-fraude.csv").write_text("x", encoding="utf-8")
+    monkeypatch.setattr("face_service.__main__.PASTA_DADOS", tmp_path)
+    monkeypatch.setattr("face_service.__main__.RELATORIO_FRAUDE", tmp_path / "fraude.md")
+
+    assert main(["limpar-medicao"]) == 1
+    assert (tmp_path / "medicao-fraude.csv").exists()
+    assert "relatorio" in capsys.readouterr().err
+
+
+def test_limpar_medicao_com_forcar_apaga_mesmo_sem_relatorio(monkeypatch, tmp_path, capsys):
+    (tmp_path / "medicao-fraude.csv").write_text("x", encoding="utf-8")
+    monkeypatch.setattr("face_service.__main__.PASTA_DADOS", tmp_path)
+    monkeypatch.setattr("face_service.__main__.RELATORIO_FRAUDE", tmp_path / "fraude.md")
+
+    assert main(["limpar-medicao", "--forcar"]) == 0
+    assert not (tmp_path / "medicao-fraude.csv").exists()
+    assert "não foi registrada" in capsys.readouterr().out

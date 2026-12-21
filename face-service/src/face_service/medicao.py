@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from face_service.vivacidade import FRAUDE, REAL, SequenciaDeVivacidade
+
 FAIXA_MINIMA = Decimal("0.30")
 FAIXA_MAXIMA = Decimal("0.60")
 PASSO = Decimal("0.01")
@@ -222,3 +224,167 @@ def _texto(valor: float | None) -> str:
 def _numero(texto: str) -> float | None:
     return None if texto == "" else float(texto)
 
+
+
+# ---- medição de fraude (REQ-06) -------------------------------------------------------------------------
+
+RAIZ_REPOSITORIO = Path(__file__).resolve().parents[3]
+RELATORIO_FRAUDE = RAIZ_REPOSITORIO / "docs" / "medicoes" / "fraude.md"
+CSV_FRAUDE = "medicao-fraude.csv"
+TIPOS_DE_TENTATIVA = {
+    "real": "pessoa real",
+    "foto-celular": "foto no celular",
+    "foto-impressa": "foto impressa",
+    "video-celular": "vídeo no celular",
+}
+TENTATIVAS_POR_TIPO = 20
+COLUNAS_FRAUDE = ["tipo", "limiar", "quadros_reais", "valores"]
+SEM_ROSTO = "x"  # quadro da tentativa em que o detector não achou rosto
+SEM_DECISAO = "SEM_DECISAO"
+LIMIARES_CANDIDATOS = [Decimal("0.50") + Decimal("0.05") * i for i in range(10)]  # 0,50 a 0,95
+
+
+@dataclass(frozen=True)
+class TentativaFraude:
+    tipo: str  # uma das chaves de TIPOS_DE_TENTATIVA
+    valores: tuple[float | None, ...]  # vivacidade de cada quadro, na ordem; None = sem rosto
+    limiar: float  # o da coleta
+    quadros_reais: int  # o da coleta
+
+    @property
+    def resultado(self) -> str:
+        return decidir_tentativa(self.valores, self.limiar, self.quadros_reais)
+
+
+def decidir_tentativa(valores: Sequence[float | None], limiar: float, quadros_reais: int) -> str:
+    """A mesma regra da catraca: N reais seguidos = REAL; 3 falsos seguidos = FRAUDE; quadro sem rosto recomeça."""
+    sequencia = SequenciaDeVivacidade(limiar, quadros_reais)
+    for valor in valores:
+        if valor is None:
+            sequencia.reiniciar()
+            continue
+        estado = sequencia.registrar(valor)
+        if estado in (REAL, FRAUDE):
+            return estado
+    return SEM_DECISAO
+
+
+def gravar_csv_fraude(arquivo: Path, tentativas: Sequence[TentativaFraude]) -> None:
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    novo = not arquivo.exists()
+    with arquivo.open("a", newline="", encoding="utf-8") as saida:
+        escritor = csv.writer(saida)
+        if novo:
+            escritor.writerow(COLUNAS_FRAUDE)
+        for t in tentativas:
+            valores = ";".join(SEM_ROSTO if v is None else f"{v:.6f}" for v in t.valores)
+            escritor.writerow([t.tipo, f"{t.limiar:.6f}", t.quadros_reais, valores])
+
+
+def ler_csv_fraude(arquivo: Path) -> list[TentativaFraude]:
+    with arquivo.open(newline="", encoding="utf-8") as entrada:
+        return [
+            TentativaFraude(
+                tipo=linha["tipo"],
+                valores=tuple(
+                    None if v == SEM_ROSTO else float(v) for v in linha["valores"].split(";") if v != ""
+                ),
+                limiar=float(linha["limiar"]),
+                quadros_reais=int(linha["quadros_reais"]),
+            )
+            for linha in csv.DictReader(entrada)
+        ]
+
+
+def gerar_relatorio_fraude(tentativas: Sequence[TentativaFraude], consentiram: int) -> str:
+    """Markdown do docs/medicoes/fraude.md, com o limiar da coleta e o recálculo para outros limiares."""
+    if not tentativas:
+        raise ValueError("nenhuma tentativa no CSV; rode o coletar")
+    por_tipo: dict[str, list[TentativaFraude]] = {tipo: [] for tipo in TIPOS_DE_TENTATIVA}
+    for t in tentativas:
+        por_tipo.setdefault(t.tipo, []).append(t)
+    configuracoes = sorted({(t.limiar, t.quadros_reais) for t in tentativas})
+    limiar, quadros = configuracoes[0]
+
+    linhas = [
+        "# Medição de fraude: foto, tela e vídeo (REQ-06)",
+        "",
+        "Gerado por `face-service/scripts/medir_fraude.py relatorio`.",
+        "",
+        f"- Limiar de vivacidade na coleta: {limiar:.2f}".replace(".", ","),
+        f"- Quadros reais seguidos na coleta: {quadros}",
+        f"- Consentiram: {consentiram}",
+        f"- Tentativas sem rosto detectado: {sum(1 for t in tentativas if all(v is None for v in t.valores))}",
+        "- O recorte usa a escala 2,7 do projeto original, calibrada para outro detector; aqui a caixa vem do YuNet.",
+        "- \"Sem decisão\": a tentativa não fechou a sequência em 5 s (a catraca não tem esse limite).",
+        "",
+        *_avisos_fraude(por_tipo, configuracoes),
+        "## Resultado por tipo (limiar da coleta)",
+        "",
+        "| Tipo | Tentativas | Fraude detectada | Sem decisão | Passaram (iriam ao 1:N) |",
+        "|---|---|---|---|---|",
+    ]
+    for tipo, nome in TIPOS_DE_TENTATIVA.items():
+        lista = por_tipo[tipo]
+        contagem = Counter(t.resultado for t in lista)  # REAL, FRAUDE ou SEM_DECISAO
+        total = len(lista)
+        linhas.append(
+            f"| {nome} | {total} | {_qtd_pct(contagem[FRAUDE], total)} | {_qtd_pct(contagem[SEM_DECISAO], total)} "
+            f"| {_qtd_pct(contagem[REAL], total)} |"
+        )
+    reais = por_tipo["real"]
+    barradas = sum(1 for t in reais if t.resultado == FRAUDE)
+    linhas += [
+        "",
+        (
+            f"Pessoa real barrada por engano (fraude detectada): {barradas} de {len(reais)} "
+            f"({_br(_pct(barradas, len(reais)))}%)"
+        ),
+        "",
+        "## Outros limiares (recalculado com os valores gravados, até onde a coleta foi)",
+        "",
+        "| Limiar | Fraudes que passaram | Pessoa real barrada (fraude detectada) |",
+        "|---|---|---|",
+    ]
+    fraudes = [t for t in tentativas if t.tipo != "real"]
+    for candidato in LIMIARES_CANDIDATOS:
+        passaram = sum(1 for t in fraudes if decidir_tentativa(t.valores, float(candidato), quadros) == REAL)
+        reais_barradas = sum(1 for t in reais if decidir_tentativa(t.valores, float(candidato), quadros) == FRAUDE)
+        linhas.append(
+            f"| {_br(candidato)} | {passaram} de {len(fraudes)} ({_br(_pct(passaram, len(fraudes)))}%) "
+            f"| {reais_barradas} de {len(reais)} ({_br(_pct(reais_barradas, len(reais)))}%) |"
+        )
+    linhas += [
+        "",
+        "## Limpeza",
+        "",
+        "Ao fim da medição, rode `python -m face_service limpar-medicao`; o comando registra a limpeza aqui.",
+        "",
+    ]
+    return "\n".join(linhas)
+
+
+def registrar_limpeza(relatorio: Path, apagados: int, quando: str) -> bool:
+    """Acrescenta ao relatório de fraude a confirmação da limpeza (REQ-06). False se o relatório não existe."""
+    if not relatorio.exists():
+        return False
+    with relatorio.open("a", encoding="utf-8") as saida:
+        saida.write(f"- `limpar-medicao` rodou em {quando}: {apagados} arquivo(s) apagado(s).\n")
+    return True
+
+
+def _avisos_fraude(por_tipo: dict[str, list[TentativaFraude]], configuracoes: list[tuple[float, int]]) -> list[str]:
+    avisos = [
+        f"- {TIPOS_DE_TENTATIVA[tipo]}: {len(lista)} de {TENTATIVAS_POR_TIPO} tentativas"
+        for tipo, lista in por_tipo.items()
+        if tipo in TIPOS_DE_TENTATIVA and len(lista) < TENTATIVAS_POR_TIPO
+    ]
+    if len(configuracoes) > 1:
+        avisos.append(f"- limiares diferentes na coleta: {configuracoes}; a tabela usa o primeiro")
+    if not avisos:
+        return []
+    return ["**Atenção: amostra diferente da pedida pelo REQ-06.**", "", *avisos, ""]
+
+
+def _qtd_pct(quantidade: int, total: int) -> str:
+    return f"{quantidade} ({_br(_pct(quantidade, total))}%)"

@@ -20,6 +20,13 @@ def _inteiro(ambiente: Mapping[str, str], nome: str, padrao: int) -> int:
         raise ValueError(f"{nome} precisa ser um número inteiro (veio {valor!r})") from None
 
 
+def _inteiro_positivo(ambiente: Mapping[str, str], nome: str, padrao: int) -> int:
+    valor = _inteiro(ambiente, nome, padrao)
+    if valor < 1:
+        raise ValueError(f"{nome} precisa ser pelo menos 1 (veio {valor})")
+    return valor
+
+
 def _fracao(ambiente: Mapping[str, str], nome: str, padrao: float) -> float:
     valor = ambiente.get(nome)
     if valor is None or valor == "":
@@ -38,6 +45,8 @@ class Config:
     camera_indice: int
     biometria_chave: str | None = None  # validada por cripto.chave_de_base64 no comando que precisa dela
     limiar_semelhanca: float = 0.363
+    limiar_vivacidade: float = 0.80
+    quadros_reais: int = 3
 
     @classmethod
     def de_ambiente(cls, ambiente: Mapping[str, str]) -> "Config":
@@ -45,6 +54,8 @@ class Config:
             camera_indice=_inteiro(ambiente, "CAMERA_INDICE", 0),
             biometria_chave=ambiente.get("BIOMETRIA_CHAVE"),
             limiar_semelhanca=_fracao(ambiente, "LIMIAR_SEMELHANCA", 0.363),
+            limiar_vivacidade=_fracao(ambiente, "LIMIAR_VIVACIDADE", 0.80),
+            quadros_reais=_inteiro_positivo(ambiente, "QUADROS_REAIS", 3),
         )
 
     @classmethod

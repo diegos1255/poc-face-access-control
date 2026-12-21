@@ -37,7 +37,14 @@ const juntar = (codigo) => {
 };
 const unicos = (lista) => [...new Set(lista.filter(Boolean))];
 
-const python = unicos(porAlvo.python.map((t) => t.arquivo || t.suite));
+// No pytest o que vale é o arquivo; suíte sem arquivo (nome achado fora de um arquivo de teste) é ignorada
+const semArquivo = porAlvo.python.filter((t) => !t.arquivo).map((t) => t.suite);
+if (semArquivo.length) console.log(`suítes python sem arquivo, ignoradas: ${unicos(semArquivo).join(', ')}`);
+const python = unicos(porAlvo.python.map((t) => t.arquivo));
+if (porAlvo.python.length && !python.length) {
+  console.error('pediram testes python, mas nenhum veio com arquivo: nada foi testado');
+  juntar(1);
+}
 if (python.length) {
   const exe = join(raiz, 'face-service', '.venv', ...(windows ? ['Scripts', 'python.exe'] : ['bin', 'python']));
   juntar(rodar(exe, ['-m', 'pytest', '-q', ...python], raiz, { shell: false }));

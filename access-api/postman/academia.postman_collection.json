@@ -32,6 +32,10 @@
     {
       "key": "usuarioId",
       "value": ""
+    },
+    {
+      "key": "serviceToken",
+      "value": "cole-o-SERVICE_TOKEN-do-.env"
     }
   ],
   "item": [
@@ -447,6 +451,134 @@
               ]
             },
             "description": "Precisa do face-service no ar (python -m face_service api): a janela entra em 'Cadastro'. 201 {amostras}. Aluno PENDENTE sempre substitui. Sem resposta em 30 s: 503 FACE_SERVICE_INDISPONIVEL e compensação."
+          }
+        },
+        {
+          "name": "Revogar consentimento",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/{{alunoId}}/consentimento",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "{{alunoId}}",
+                "consentimento"
+              ]
+            },
+            "description": "204. Revoga o consentimento vigente, volta a biometria para PENDENTE e apaga os vetores no face-service; se ele estiver fora, fica uma pendência REVOGACAO que o job tenta de novo (1, 2, 4… até 60 min). Aluno excluído: 422."
+          }
+        },
+        {
+          "name": "Registrar novo consentimento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/{{alunoId}}/consentimento",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "{{alunoId}}",
+                "consentimento"
+              ]
+            },
+            "description": "201 com o consentimento novo. Já vigente: 409 CONSENTIMENTO_JA_VIGENTE. Termo antigo: 422 TERMO_DESATUALIZADO. Aluno excluído: 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"versaoTermo\": \"2026-12-v1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Excluir aluno",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/{{alunoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "{{alunoId}}"
+              ]
+            },
+            "description": "204: nome vira EXCLUÍDO, CPF/telefone/e-mail apagados, consentimento revogado e vetores apagados. 202 {\"exclusaoPendente\":true}: os dados pessoais já sumiram e os vetores serão apagados pelo job quando o face-service voltar. Repetir é idempotente (204). O histórico de acessos fica só com o aluno_id."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Acessos",
+      "item": [
+        {
+          "name": "Registrar passagem (face-service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Service-Token",
+                "value": "{{serviceToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acessos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acessos"
+              ]
+            },
+            "description": "Chamado pelo face-service com o cabeçalho X-Service-Token (sem cookie). A access-api decide pela regra da seção 7 (FRAUDE/DESCONHECIDO → mesmo motivo; excluído; sem consentimento; sem biometria; inativo; inadimplente; senão LIBERADO), grava a passagem e devolve {resultado, motivo, primeiroNome}. Token ausente ou errado: 401 TOKEN_INVALIDO. alunoId só com motivo OK (senão 400).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"alunoId\": \"{{alunoId}}\",\n  \"semelhanca\": 0.81,\n  \"vivacidade\": 0.97,\n  \"motivo\": \"OK\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Passagens do dia",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/acessos?data=2026-12-21",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acessos"
+              ],
+              "query": [
+                {
+                  "key": "data",
+                  "value": "2026-12-21"
+                }
+              ]
+            },
+            "description": "Painel logado. Passagens do dia (horário de Brasília), das mais recentes para as mais antigas, até 200. alunoId opcional filtra um aluno. Cada item: id, alunoId, primeiroNome (null para excluído ou desconhecido), resultado, motivo, semelhanca, vivacidade, ocorridoEm."
           }
         }
       ]

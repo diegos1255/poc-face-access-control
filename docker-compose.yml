@@ -1,0 +1,46 @@
+# PostgreSQL e access-api (F7). O face-service roda direto no Windows (a webcam não entra no Docker).
+# Portas presas a 127.0.0.1 (PJ-07). Segredos vêm do .env da raiz (python scripts/gerar_env.py).
+# Os testes automáticos nunca usam este compose: usam Testcontainers (PJ-06).
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?gere o .env com python scripts/gerar_env.py}
+      ACADEMIA_DB_PASSWORD: ${ACADEMIA_DB_PASSWORD:?falta no .env}
+      BIOMETRIA_DB_PASSWORD: ${BIOMETRIA_DB_PASSWORD:?falta no .env}
+      TZ: America/Sao_Paulo
+    ports:
+      - "127.0.0.1:5450:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      # por TCP e com o usuário da aplicação: durante o init.sh o servidor temporário só aceita pelo socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U academia_app -d academia"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  access-api:
+    build: ./access-api
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ACADEMIA_DB_URL: jdbc:postgresql://postgres:5432/academia
+      ACADEMIA_DB_PASSWORD: ${ACADEMIA_DB_PASSWORD}
+      JWT_SEGREDO: ${JWT_SEGREDO:?falta no .env}
+      ACADEMIA_CHAVE_DADOS: ${ACADEMIA_CHAVE_DADOS:?falta no .env}
+      ACADEMIA_CHAVE_HMAC: ${ACADEMIA_CHAVE_HMAC:?falta no .env}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?falta no .env}
+      TERMO_VERSAO_ATUAL: ${TERMO_VERSAO_ATUAL:-2026-12-v1}
+      FACE_SERVICE_URL: ${FACE_SERVICE_URL:-http://host.docker.internal:8100}
+      TZ: America/Sao_Paulo
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8180:8180"
+
+volumes:
+  pgdata:

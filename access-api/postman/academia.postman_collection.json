@@ -1,0 +1,455 @@
+{
+  "info": {
+    "name": "access-api (ACAD-01)",
+    "description": "API da access-api (REQ-08, REQ-09, REQ-14 parte F7). Sobe com: docker compose up -d. Ordem: Estado → Primeiro acesso (só com o banco vazio) → Login → demais. A sessão vai no cookie ACAD_SESSAO (HttpOnly); o Postman guarda os cookies sozinho. Os dados de exemplo são fictícios (CPF de teste válido); nunca salve dados reais na coleção.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Painel faz o mesmo: manda o cookie XSRF-TOKEN no cabeçalho X-XSRF-TOKEN em POST, PATCH e DELETE.",
+          "// Rode 'Estado' primeiro para receber o cookie.",
+          "const token = pm.cookies.get('XSRF-TOKEN');",
+          "if (token && pm.request.method !== 'GET') {",
+          "  pm.request.headers.upsert({ key: 'X-XSRF-TOKEN', value: token });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8180"
+    },
+    {
+      "key": "alunoId",
+      "value": ""
+    },
+    {
+      "key": "usuarioId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Autenticação",
+      "item": [
+        {
+          "name": "Estado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/estado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "estado"
+              ]
+            },
+            "description": "Sem login. {primeiroAcesso, usuario}. Grava o cookie XSRF-TOKEN."
+          }
+        },
+        {
+          "name": "Primeiro acesso",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/primeiro-acesso",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "primeiro-acesso"
+              ]
+            },
+            "description": "Só com nenhum usuário no banco: cria o ADMIN (201). Depois responde 404. Senha: 10+ caracteres, letra e número, até 72 bytes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Diego\",\n  \"email\": \"admin@academia.local\",\n  \"senha\": \"TroqueEsta123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "200 com o usuário e o cookie ACAD_SESSAO (8 h). Errado: 401 CREDENCIAIS_INVALIDAS. 5 erros em 15 min: 429 MUITAS_TENTATIVAS.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@academia.local\",\n  \"senha\": \"TroqueEsta123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "204; o cookie antigo deixa de valer. Sem sessão, só apaga o cookie."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Usuários do painel (ADMIN)",
+      "item": [
+        {
+          "name": "Listar usuários",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "description": "Só ADMIN; RECEPCAO recebe 403 SEM_PERMISSAO."
+          }
+        },
+        {
+          "name": "Criar usuário",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "description": "201. E-mail repetido: 409 EMAIL_JA_CADASTRADO.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Ana Recepção\",\n  \"email\": \"ana@academia.local\",\n  \"senha\": \"Recepcao123\",\n  \"papel\": \"RECEPCAO\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('usuarioId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desativar usuário",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/{{usuarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
+            },
+            "description": "200; a sessão aberta dele cai no próximo pedido. Desativar a si mesmo: 422 NAO_PODE_DESATIVAR_A_SI; o último ADMIN ativo: 422 ULTIMO_ADMIN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ativo\": false\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Alunos",
+      "item": [
+        {
+          "name": "Termo vigente",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/termo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "termo"
+              ]
+            },
+            "description": "{versao, texto} do termo de consentimento."
+          }
+        },
+        {
+          "name": "Cadastrar aluno",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos"
+              ]
+            },
+            "description": "201 com o CPF mascarado. CPF, telefone e e-mail ficam cifrados no banco. CPF repetido: 409 CPF_JA_CADASTRADO. Termo antigo: 422 TERMO_DESATUALIZADO.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Maria Souza\",\n  \"cpf\": \"529.982.247-25\",\n  \"telefone\": \"(11) 98765-4321\",\n  \"email\": \"maria@exemplo.com\",\n  \"consentimentoBiometria\": true,\n  \"versaoTermo\": \"2026-12-v1\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('alunoId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar alunos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos?nome=mar&pagina=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos"
+              ],
+              "query": [
+                {
+                  "key": "nome",
+                  "value": "mar"
+                },
+                {
+                  "key": "pagina",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Páginas de 20, por nome; sem os excluídos. Cada item traz criadoEm."
+          }
+        },
+        {
+          "name": "Buscar por CPF",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/busca",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "busca"
+              ]
+            },
+            "description": "CPF no corpo, nunca na URL. 404 se não achar.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cpf\": \"52998224725\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('alunoId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalhe do aluno",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/{{alunoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "{{alunoId}}"
+              ]
+            },
+            "description": "Sem telefone e e-mail; com o consentimento."
+          }
+        },
+        {
+          "name": "Contato do aluno",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/{{alunoId}}/contato",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "{{alunoId}}",
+                "contato"
+              ]
+            },
+            "description": "Telefone e e-mail decifrados (o 'olhinho' do painel)."
+          }
+        },
+        {
+          "name": "Mudar situação",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/{{alunoId}}/situacao",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "{{alunoId}}",
+                "situacao"
+              ]
+            },
+            "description": "ATIVO, INADIMPLENTE ou INATIVO. EXCLUIDO não vale aqui (400).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"situacao\": \"INADIMPLENTE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cadastrar rosto",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/alunos/{{alunoId}}/biometria?substituir=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alunos",
+                "{{alunoId}}",
+                "biometria"
+              ],
+              "query": [
+                {
+                  "key": "substituir",
+                  "value": "false"
+                }
+              ]
+            },
+            "description": "Precisa do face-service no ar (python -m face_service api): a janela entra em 'Cadastro'. 201 {amostras}. Aluno PENDENTE sempre substitui. Sem resposta em 30 s: 503 FACE_SERVICE_INDISPONIVEL e compensação."
+          }
+        }
+      ]
+    }
+  ]
+}

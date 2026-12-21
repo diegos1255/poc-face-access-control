@@ -1,6 +1,43 @@
 spring:
   application:
     name: access-api
+  datasource:
+    url: ${ACADEMIA_DB_URL:jdbc:postgresql://127.0.0.1:5450/academia}
+    username: ${ACADEMIA_DB_USER:academia_app}
+    password: ${ACADEMIA_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        default_schema: academia
+  flyway:
+    schemas: academia
+    default-schema: academia
+    create-schemas: false
 
 server:
   port: 8180
+  error:
+    include-message: never
+    include-stacktrace: never
+
+academia:
+  jwt-segredo: ${JWT_SEGREDO:}
+  chave-dados: ${ACADEMIA_CHAVE_DADOS:}
+  chave-hmac: ${ACADEMIA_CHAVE_HMAC:}
+  termo-versao-atual: ${TERMO_VERSAO_ATUAL:2026-12-v1}
+  service-token: ${SERVICE_TOKEN:}
+  face-service:
+    url: ${FACE_SERVICE_URL:http://host.docker.internal:8100}
+    timeout-cadastro: 30s
+    timeout-exclusao: 2s
+
+# PJ-04: mesmo com org.springframework.web em DEBUG, estes não escrevem o corpo do pedido nem da resposta, nem o
+# valor rejeitado pela validação (que pode ser um CPF)
+logging:
+  level:
+    org.springframework.web.servlet.mvc.method.annotation: INFO
+    org.springframework.web.servlet.mvc.support: INFO
+    org.springframework.web.servlet.handler: INFO

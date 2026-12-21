@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ToastContexto, type TipoToast } from './contextos'
 
 interface Toast {
@@ -19,10 +19,19 @@ let proximoId = 1
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
-  const fechar = useCallback((id: number) => setToasts((atual) => atual.filter((t) => t.id !== id)), [])
+  const abertos = useRef(new Set<string>())
+
+  const fechar = useCallback((id: number) => setToasts((atual) => {
+    const saindo = atual.find((t) => t.id === id)
+    if (saindo) abertos.current.delete(saindo.mensagem)
+    return atual.filter((t) => t.id !== id)
+  }), [])
 
   const mostrar = useCallback((mensagem: string, tipo: TipoToast = 'erro') => {
+    // o mesmo aviso já na tela não repete (ex.: "Sem permissão" da tela e do 403 de menu, REQ-17)
+    if (abertos.current.has(mensagem)) return
     const id = proximoId++
+    abertos.current.add(mensagem)
     setToasts((atual) => [...atual, { id, mensagem, tipo }])
     setTimeout(() => fechar(id), 6000)
   }, [fechar])

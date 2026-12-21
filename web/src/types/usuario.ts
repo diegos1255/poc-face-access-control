@@ -1,11 +1,16 @@
-import type { Papel } from './auth'
+/** Espelha PerfilResposta (GET /api/perfis). */
+export interface Perfil {
+  id: string
+  codigo: string
+  nome: string
+}
 
 /** Espelha UsuarioPainelResposta. */
 export interface UsuarioPainel {
   id: string
   nome: string
   email: string
-  papel: Papel
+  perfil: Perfil
   ativo: boolean
 }
 
@@ -13,5 +18,5 @@ export interface NovoUsuario {
   nome: string
   email: string
   senha: string
-  papel: Papel
+  perfilId: string
 }

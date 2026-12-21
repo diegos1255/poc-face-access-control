@@ -1,4 +1,4 @@
-import type { Credenciais, Estado, NovoAdmin, Usuario } from '../types/auth'
+import type { Credenciais, Estado, MenuItem, NovoAdmin, Usuario } from '../types/auth'
 import { api } from './api'
 
 /** Também entrega o cookie XSRF-TOKEN que os POSTs precisam. */
@@ -12,6 +12,11 @@ export async function entrar(credenciais: Credenciais): Promise<Usuario> {
 
 export async function criarPrimeiroAdmin(dados: NovoAdmin): Promise<void> {
   await api.post('/auth/primeiro-acesso', dados)
+}
+
+/** Os menus do perfil de quem está logado, na ordem do banco (REQ-17). */
+export async function menus(): Promise<MenuItem[]> {
+  return (await api.get<MenuItem[]>('/menus')).data
 }
 
 export async function sair(): Promise<void> {

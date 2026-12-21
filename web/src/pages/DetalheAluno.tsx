@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { ModalDoRosto } from '../components/ModalDoRosto'
 import { BadgeBiometria, BadgeSituacao } from '../components/ui/BadgeSituacao'
 import { Button } from '../components/ui/Button'
@@ -10,14 +10,17 @@ import { Modal } from '../components/ui/Modal'
 import { OlhinhoToggle } from '../components/ui/OlhinhoToggle'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Select } from '../components/ui/Select'
-import { useToast } from '../hooks/useContextos'
+import { useEstadoDoAluno } from '../hooks/useAbrirAluno'
+import { useAuth, useToast } from '../hooks/useContextos'
 import {
   alterarSituacao, cadastrarRosto, contatoDoAluno, detalharAluno, excluirAluno, registrarConsentimento,
   revogarConsentimento, termoVigente,
 } from '../services/alunos'
 import type { AlunoDetalhe, Contato, SituacaoAluno, Termo } from '../types/aluno'
+import { alunoAbertoAtual, esquecerAlunoAberto, guardarAlunoAberto } from '../utils/alunoAberto'
 import { extractApiError, RECONHECIMENTO_INDISPONIVEL } from '../utils/apiError'
 import { formatDate, mascararTelefone, TEXTO_DA_SITUACAO } from '../utils/format'
+import { TELAS } from '../utils/menus'
 
 const ESCONDIDO = '•••'
 const SITUACOES: SituacaoAluno[] = ['ATIVO', 'INADIMPLENTE', 'INATIVO']
@@ -45,11 +48,13 @@ type RostoDeOutro = { id: string; situacao: SituacaoAluno | null } | { orfao: tr
 const ORFAO = 'Este rosto está num cadastro que não existe mais. Avise o administrador.'
 
 function AvisoRostoDeOutro({ outro }: { outro: RostoDeOutro }) {
+  const estado = useEstadoDoAluno()
   return (
     <div data-testid="rosto-de-outro" role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
       {'orfao' in outro ? ORFAO : (
         <span className="flex flex-wrap items-center gap-2">
-          <Link to={`/alunos/${outro.id}`} className="font-semibold text-purple-800 hover:underline">Ver o aluno com este rosto</Link>
+          {/* mesma URL: sem o replace={false}, o Link troca a entrada e o "voltar" pularia o aluno anterior */}
+          <Link to={TELAS.detalheAluno} state={estado(outro.id)} replace={false} className="font-semibold text-purple-800 hover:underline">Ver o aluno com este rosto</Link>
           {outro.situacao === 'EXCLUIDO' && <BadgeSituacao situacao="EXCLUIDO" />}
         </span>
       )}
@@ -57,9 +62,21 @@ function AvisoRostoDeOutro({ outro }: { outro: RostoDeOutro }) {
   )
 }
 
-/** Uma instância por aluno: ao seguir o link para outro aluno, a tela começa do zero. */
+/**
+ * O aluno vem do estado da navegação ou, no F5, da chave do sessionStorage, sempre da sessão atual (REQ-18). Uma
+ * instância por aluno: ao seguir o link para outro aluno, a tela começa do zero.
+ */
 export default function DetalheAlunoDaRota() {
-  const { id = '' } = useParams()
+  const { state } = useLocation()
+  const { sessao } = useAuth()
+  const id = alunoAbertoAtual(state, sessao)
+
+  useEffect(() => {
+    if (id && sessao) guardarAlunoAberto({ alunoId: id, sessao })
+    else esquecerAlunoAberto()
+  }, [id, sessao])
+
+  if (!id) return <Navigate to="/alunos" replace />
   return <DetalheAluno key={id} id={id} />
 }
 
@@ -89,12 +106,18 @@ function DetalheAluno({ id }: { id: string }) {
       .catch((e) => {
         if (!ativo) return
         const naoExiste = isAxiosError(e) && [400, 404].includes(e.response?.status ?? 0)
-        setErro(naoExiste ? 'Aluno não encontrado.' : extractApiError(e).mensagem)
+        if (!naoExiste) {
+          setErro(extractApiError(e).mensagem)
+          return
+        }
+        esquecerAlunoAberto()
+        mostrar('Aluno não encontrado.', 'info')
+        void navegar('/alunos', { replace: true })
       })
     return () => {
       ativo = false
     }
-  }, [id])
+  }, [id, mostrar, navegar])
 
   /** Telefone e e-mail só são buscados ao abrir o olhinho, e uma vez só (RT-10). */
   async function alternarContato() {

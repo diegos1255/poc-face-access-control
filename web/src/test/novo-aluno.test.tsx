@@ -50,6 +50,8 @@ describe('REQ-10 Novo aluno', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     expect(await screen.findByRole('heading', { name: 'Maria Souza' })).toBeInTheDocument()
+    expect(screen.getByTestId('endereco')).toHaveTextContent(/^\/alunos\/detalhe$/)
+    expect(alunos.detalharAluno).toHaveBeenCalledWith(MARIA.id)
     expect(alunos.criarAluno).toHaveBeenCalledWith({
       nome: 'Maria Souza', cpf: '52998224725', telefone: '11987654321', email: null,
       consentimentoBiometria: true, versaoTermo: '2026-12-v1',

@@ -8,19 +8,12 @@ import { Select } from '../components/ui/Select'
 import { Table, type Coluna } from '../components/ui/Table'
 import { useAuth, useToast } from '../hooks/useContextos'
 import { useFormulario } from '../hooks/useFormulario'
-import { alterarAtivo, criarUsuario, listarUsuarios } from '../services/usuarios'
-import type { Papel } from '../types/auth'
-import type { UsuarioPainel } from '../types/usuario'
+import { alterarAtivo, criarUsuario, listarPerfis, listarUsuarios } from '../services/usuarios'
+import type { Perfil, UsuarioPainel } from '../types/usuario'
 import { extractApiError } from '../utils/apiError'
 import { DICA_DA_SENHA } from './PrimeiroAcesso'
 
-const PAPEIS: { valor: Papel; texto: string }[] = [
-  { valor: 'RECEPCAO', texto: 'Recepção' },
-  { valor: 'ADMIN', texto: 'Administrador' },
-]
-const TEXTO_DO_PAPEL: Record<Papel, string> = { RECEPCAO: 'Recepção', ADMIN: 'Administrador' }
-
-/** Usuários do painel (só ADMIN, REQ-10): lista, novo usuário e desativar. */
+/** Usuários do painel (menu Usuários, REQ-10 e REQ-17): lista, novo usuário com o perfil e desativar. */
 export default function UsuariosPainel() {
   const { usuario: eu } = useAuth()
   const { mostrar } = useToast()
@@ -59,7 +52,7 @@ export default function UsuariosPainel() {
   const colunas: Coluna<UsuarioPainel>[] = [
     { titulo: 'Nome', valor: (u) => <span className="font-medium">{u.nome}</span> },
     { titulo: 'E-mail', valor: (u) => u.email },
-    { titulo: 'Papel', valor: (u) => TEXTO_DO_PAPEL[u.papel] },
+    { titulo: 'Perfil', valor: (u) => u.perfil.nome },
     { titulo: 'Situação', valor: (u) => (u.ativo ? 'Ativo' : 'Desativado') },
     {
       titulo: 'Ações',
@@ -97,10 +90,21 @@ function NovoUsuarioModal({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
-  const [papel, setPapel] = useState<Papel>('RECEPCAO')
+  const [perfis, setPerfis] = useState<Perfil[]>([])
+  const [perfilId, setPerfilId] = useState('')
+
+  useEffect(() => {
+    let ativo = true
+    listarPerfis()
+      .then((lista) => ativo && setPerfis(lista))
+      .catch((erro) => ativo && mostrar(extractApiError(erro).mensagem))
+    return () => {
+      ativo = false
+    }
+  }, [mostrar])
 
   async function criar() {
-    await criarUsuario({ nome: nome.trim(), email: email.trim(), senha, papel })
+    await criarUsuario({ nome: nome.trim(), email: email.trim(), senha, perfilId })
     mostrar('Usuário criado', 'sucesso')
     aoCriar()
   }
@@ -113,7 +117,8 @@ function NovoUsuarioModal({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar
         <Input rotulo="Senha" type="password" autoComplete="new-password" value={senha} required
           onChange={(e) => setSenha(e.target.value)} erro={campos.senha} />
         {!campos.senha && <p className="-mt-2 text-xs text-zinc-500">{DICA_DA_SENHA}</p>}
-        <Select rotulo="Papel" value={papel} opcoes={PAPEIS} onChange={(e) => setPapel(e.target.value as Papel)} erro={campos.papel} />
+        <Select rotulo="Perfil" value={perfilId} required onChange={(e) => setPerfilId(e.target.value)} erro={campos.perfilId}
+          opcoes={[{ valor: '', texto: 'Escolha o perfil' }, ...perfis.map((p) => ({ valor: p.id, texto: p.nome }))]} />
         <div className="flex justify-end gap-2">
           <Button variante="secundario" onClick={aoFechar}>Cancelar</Button>
           <Button type="submit" carregando={enviando}>Criar usuário</Button>

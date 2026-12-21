@@ -1,8 +1,9 @@
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as alunos from '../services/alunos'
+import { CHAVE_ALUNO_ABERTO } from '../utils/alunoAberto'
 import { RECONHECIMENTO_INDISPONIVEL } from '../utils/apiError'
-import { ADMIN, erroDaApi, logadoComo, MARIA, MARIA_DETALHE, renderizar } from './apoio'
+import { ADMIN, erroDaApi, JOAO_ID, logadoComo, MARIA, MARIA_DETALHE, renderizarDetalhe } from './apoio'
 
 vi.mock('../services/auth')
 vi.mock('../services/alunos')
@@ -24,7 +25,7 @@ describe('REQ-10 detalhe do aluno', () => {
 
   it('olhinho fechado esconde telefone e e-mail sem chamar /contato; aberto chama uma vez só', async () => {
     vi.mocked(alunos.contatoDoAluno).mockResolvedValue({ telefone: '11987654321', email: 'maria@exemplo.com' })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await screen.findByRole('heading', { name: 'Maria Souza' })
     expect(screen.getAllByText('•••')).toHaveLength(2)
@@ -43,7 +44,7 @@ describe('REQ-10 detalhe do aluno', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const resposta = pendente<{ amostras: number }>()
     vi.mocked(alunos.cadastrarRosto).mockReturnValue(resposta.promessa)
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
 
     expect(screen.getByRole('dialog', { name: 'Olhe para a câmera do computador' })).toBeInTheDocument()
@@ -59,13 +60,13 @@ describe('REQ-10 detalhe do aluno', () => {
     expect(await screen.findByText('Rosto cadastrado com 5 amostras')).toBeInTheDocument()
     expect(screen.getByText('Biometria cadastrada')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(alunos.cadastrarRosto).toHaveBeenCalledWith('a-maria', false)
+    expect(alunos.cadastrarRosto).toHaveBeenCalledWith(MARIA.id, false)
   })
 
   it('dois cliques seguidos em "Cadastrar rosto" fazem um pedido só', async () => {
     const resposta = pendente<{ amostras: number }>()
     vi.mocked(alunos.cadastrarRosto).mockReturnValue(resposta.promessa)
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
     const botao = await screen.findByRole('button', { name: 'Cadastrar rosto' })
 
     await userEvent.click(botao)
@@ -78,7 +79,7 @@ describe('REQ-10 detalhe do aluno', () => {
   it('503 do face-service mostra "Serviço de reconhecimento indisponível"', async () => {
     vi.mocked(alunos.cadastrarRosto).mockRejectedValue(
       erroDaApi(503, 'FACE_SERVICE_INDISPONIVEL', 'o serviço de reconhecimento não respondeu'))
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
 
@@ -88,27 +89,29 @@ describe('REQ-10 detalhe do aluno', () => {
   it('com o rosto já cadastrado, "Cadastrar de novo" pede confirmação e manda substituir=true', async () => {
     vi.mocked(alunos.detalharAluno).mockResolvedValue({ ...MARIA_DETALHE, biometria: 'CADASTRADA' })
     vi.mocked(alunos.cadastrarRosto).mockResolvedValue({ amostras: 5 })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar de novo' }))
     expect(alunos.cadastrarRosto).not.toHaveBeenCalled()
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cadastrar de novo' }))
 
-    expect(alunos.cadastrarRosto).toHaveBeenCalledWith('a-maria', true)
+    expect(alunos.cadastrarRosto).toHaveBeenCalledWith(MARIA.id, true)
   })
 
-  it('aluno inexistente mostra "Aluno não encontrado." com o caminho de volta', async () => {
+  it('aluno inexistente (404) apaga a chave e volta para Alunos com o aviso', async () => {
     vi.mocked(alunos.detalharAluno).mockRejectedValue(erroDaApi(404, 'NAO_ENCONTRADO', 'aluno não encontrado'))
+    vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 0, tamanho: 20, totalItens: 0, totalPaginas: 0 })
 
-    renderizar('/alunos/nao-existe')
+    renderizarDetalhe(MARIA.id)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Aluno não encontrado.')
-    expect(screen.getByRole('link', { name: 'Voltar para Alunos' })).toHaveAttribute('href', '/alunos')
+    expect(await screen.findByRole('heading', { name: 'Alunos' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Aluno não encontrado.')
+    expect(sessionStorage.getItem(CHAVE_ALUNO_ABERTO)).toBeNull()
   })
 
   it('503 da câmera também diz que o reconhecimento está indisponível, com o motivo', async () => {
     vi.mocked(alunos.cadastrarRosto).mockRejectedValue(erroDaApi(503, 'CAMERA_INDISPONIVEL', 'câmera indisponível'))
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
 
@@ -117,7 +120,7 @@ describe('REQ-10 detalhe do aluno', () => {
 
   it('confirmação fecha com Esc sem cadastrar', async () => {
     vi.mocked(alunos.detalharAluno).mockResolvedValue({ ...MARIA_DETALHE, biometria: 'CADASTRADA' })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar de novo' }))
 
     await userEvent.keyboard('{Escape}')
@@ -128,7 +131,7 @@ describe('REQ-10 detalhe do aluno', () => {
 
   it('telefone do olhinho aparece com máscara', async () => {
     vi.mocked(alunos.contatoDoAluno).mockResolvedValue({ telefone: '11987654321', email: null })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Mostrar contato' }))
 
@@ -139,7 +142,7 @@ describe('REQ-10 detalhe do aluno', () => {
     vi.mocked(alunos.detalharAluno).mockResolvedValue({
       ...MARIA_DETALHE, consentimento: { ...MARIA_DETALHE.consentimento!, vigente: false, revogadoEm: '2026-12-21T15:00:00Z' },
     })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     expect(await screen.findByRole('button', { name: 'Cadastrar rosto' })).toBeDisabled()
     expect(screen.getByText('Revogado em 21/12/2026 12:00')).toBeInTheDocument()
@@ -147,26 +150,26 @@ describe('REQ-10 detalhe do aluno', () => {
 
   it('mudar a situação chama a API e atualiza o selo', async () => {
     vi.mocked(alunos.alterarSituacao).mockResolvedValue({ ...MARIA, situacao: 'INADIMPLENTE' })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.selectOptions(await screen.findByLabelText('Mudar situação'), 'INADIMPLENTE')
 
-    expect(alunos.alterarSituacao).toHaveBeenCalledWith('a-maria', 'INADIMPLENTE')
+    expect(alunos.alterarSituacao).toHaveBeenCalledWith(MARIA.id, 'INADIMPLENTE')
     expect(await screen.findByText('Situação alterada para Inadimplente')).toBeInTheDocument()
   })
 
   it('rosto de outro aluno: toast e link "Ver o aluno com este rosto" para o outro aluno', async () => {
     vi.mocked(alunos.cadastrarRosto).mockRejectedValue(erroDaApi(409, 'ROSTO_DE_OUTRO_ALUNO',
-      'Este rosto já está cadastrado para outro aluno.', [], 'a-joao'))
+      'Este rosto já está cadastrado para outro aluno.', [], JOAO_ID))
     vi.mocked(alunos.detalharAluno).mockImplementation(async (id) =>
-      id === 'a-joao' ? { ...MARIA_DETALHE, id: 'a-joao', nome: 'João Lima' } : MARIA_DETALHE)
-    renderizar('/alunos/a-maria')
+      id === JOAO_ID ? { ...MARIA_DETALHE, id: JOAO_ID, nome: 'João Lima' } : MARIA_DETALHE)
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
 
     expect(await screen.findByText('Este rosto já está cadastrado para outro aluno.')).toBeInTheDocument()
     const link = await screen.findByRole('link', { name: 'Ver o aluno com este rosto' })
-    expect(link).toHaveAttribute('href', '/alunos/a-joao')
+    expect(link).toHaveAttribute('href', '/alunos/detalhe')
     expect(screen.queryByText('Excluído')).not.toBeInTheDocument()
 
     await userEvent.click(link)
@@ -179,7 +182,7 @@ describe('REQ-10 detalhe do aluno', () => {
       'Este rosto já está cadastrado para outro aluno.', [], 'a-ex'))
     vi.mocked(alunos.detalharAluno).mockImplementation(async (id) =>
       id === 'a-ex' ? { ...MARIA_DETALHE, id: 'a-ex', nome: 'EXCLUÍDO', situacao: 'EXCLUIDO' } : MARIA_DETALHE)
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
 
@@ -190,17 +193,17 @@ describe('REQ-10 detalhe do aluno', () => {
 
   it('sem conseguir buscar o outro aluno: só o link, sem afirmar a situação', async () => {
     vi.mocked(alunos.cadastrarRosto).mockRejectedValue(erroDaApi(409, 'ROSTO_DE_OUTRO_ALUNO',
-      'Este rosto já está cadastrado para outro aluno.', [], 'a-joao'))
+      'Este rosto já está cadastrado para outro aluno.', [], JOAO_ID))
     vi.mocked(alunos.detalharAluno).mockImplementation(async (id) => {
-      if (id === 'a-joao') throw erroDaApi(500, 'ERRO_INTERNO', 'erro interno')
+      if (id === JOAO_ID) throw erroDaApi(500, 'ERRO_INTERNO', 'erro interno')
       return MARIA_DETALHE
     })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
 
     const aviso = await screen.findByTestId('rosto-de-outro')
-    expect(within(aviso).getByRole('link', { name: 'Ver o aluno com este rosto' })).toHaveAttribute('href', '/alunos/a-joao')
+    expect(within(aviso).getByRole('link', { name: 'Ver o aluno com este rosto' })).toHaveAttribute('href', '/alunos/detalhe')
     expect(within(aviso).queryByText(/Excluído|Ativo/)).not.toBeInTheDocument()
   })
 
@@ -211,7 +214,7 @@ describe('REQ-10 detalhe do aluno', () => {
       if (id === 'a-orfao') throw erroDaApi(404, 'NAO_ENCONTRADO', 'aluno não encontrado')
       return MARIA_DETALHE
     })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar rosto' }))
 
@@ -222,7 +225,7 @@ describe('REQ-10 detalhe do aluno', () => {
   it('excluir: confirma, chama o DELETE, avisa "Aluno excluído" e volta para a lista', async () => {
     vi.mocked(alunos.excluirAluno).mockResolvedValue({ pendente: false })
     vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 1, tamanho: 20, totalItens: 0, totalPaginas: 0 })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir aluno' }))
     const dialogo = screen.getByRole('dialog')
@@ -230,14 +233,14 @@ describe('REQ-10 detalhe do aluno', () => {
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Excluir' }))
 
     expect(await screen.findByText('Aluno excluído')).toBeInTheDocument()
-    expect(alunos.excluirAluno).toHaveBeenCalledWith('a-maria')
+    expect(alunos.excluirAluno).toHaveBeenCalledWith(MARIA.id)
     expect(await screen.findByRole('heading', { name: 'Alunos' })).toBeInTheDocument()
   })
 
   it('excluir com o face-service fora (202) avisa que a biometria será apagada depois', async () => {
     vi.mocked(alunos.excluirAluno).mockResolvedValue({ pendente: true })
     vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 1, tamanho: 20, totalItens: 0, totalPaginas: 0 })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir aluno' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' }))
@@ -249,7 +252,7 @@ describe('REQ-10 detalhe do aluno', () => {
     const resposta = pendente<{ pendente: boolean }>()
     vi.mocked(alunos.excluirAluno).mockReturnValue(resposta.promessa)
     vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 1, tamanho: 20, totalItens: 0, totalPaginas: 0 })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir aluno' }))
     const excluir = within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' })
@@ -263,7 +266,7 @@ describe('REQ-10 detalhe do aluno', () => {
 
   it('revogar: confirma, chama o DELETE do consentimento e recarrega', async () => {
     vi.mocked(alunos.revogarConsentimento).mockResolvedValue()
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Revogar consentimento' }))
     vi.mocked(alunos.detalharAluno).mockResolvedValue({
@@ -272,7 +275,7 @@ describe('REQ-10 detalhe do aluno', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revogar' }))
 
     expect(await screen.findByText('Consentimento revogado; o rosto será apagado do reconhecimento')).toBeInTheDocument()
-    expect(alunos.revogarConsentimento).toHaveBeenCalledWith('a-maria')
+    expect(alunos.revogarConsentimento).toHaveBeenCalledWith(MARIA.id)
     expect(await screen.findByRole('button', { name: 'Registrar novo consentimento' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Revogar consentimento' })).not.toBeInTheDocument()
   })
@@ -283,7 +286,7 @@ describe('REQ-10 detalhe do aluno', () => {
     })
     vi.mocked(alunos.termoVigente).mockResolvedValue({ versao: '2026-12-v1', texto: 'Texto do termo' })
     vi.mocked(alunos.registrarConsentimento).mockResolvedValue()
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Registrar novo consentimento' }))
     const dialogo = await screen.findByRole('dialog')
@@ -291,7 +294,7 @@ describe('REQ-10 detalhe do aluno', () => {
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Registrar aceite' }))
 
     expect(await screen.findByText('Consentimento registrado')).toBeInTheDocument()
-    expect(alunos.registrarConsentimento).toHaveBeenCalledWith('a-maria', '2026-12-v1')
+    expect(alunos.registrarConsentimento).toHaveBeenCalledWith(MARIA.id, '2026-12-v1')
   })
 
   it('aluno excluído não mostra os botões de excluir e revogar', async () => {
@@ -299,7 +302,7 @@ describe('REQ-10 detalhe do aluno', () => {
       ...MARIA_DETALHE, nome: 'EXCLUÍDO', cpfMascarado: null, situacao: 'EXCLUIDO',
       consentimento: { ...MARIA_DETALHE.consentimento!, vigente: false, revogadoEm: '2026-12-21T14:00:00Z' },
     })
-    renderizar('/alunos/a-maria')
+    renderizarDetalhe(MARIA.id)
 
     await screen.findByRole('heading', { name: 'EXCLUÍDO' })
     expect(screen.queryByRole('button', { name: 'Excluir aluno' })).not.toBeInTheDocument()

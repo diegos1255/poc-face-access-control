@@ -45,3 +45,12 @@ export function IconeCamera(props: SVGProps<SVGSVGElement>) {
     </Icone>
   )
 }
+
+export function IconeLapis(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icone {...props}>
+      <path d="M16.9 3.6a2.1 2.1 0 0 1 3 3L8.5 18 4 19.5l1.5-4.5L16.9 3.6Z" />
+      <path d="M14.5 6l3.5 3.5" />
+    </Icone>
+  )
+}

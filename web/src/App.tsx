@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { AuthProvider } from './contexts/AuthProvider'
 import { ToastProvider } from './contexts/ToastProvider'
-import { RotaDeEntrada, RotaDoPapel, RotaProtegida } from './guards/Rotas'
+import { Inicio, RotaDeEntrada, RotaDoMenu, RotaProtegida } from './guards/Rotas'
 import Acessos from './pages/Acessos'
 import Alunos from './pages/Alunos'
 import DetalheAluno from './pages/DetalheAluno'
@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import NovoAluno from './pages/NovoAluno'
 import PrimeiroAcesso from './pages/PrimeiroAcesso'
 import UsuariosPainel from './pages/UsuariosPainel'
+import { TELAS } from './utils/menus'
 
 export function Rotas() {
   return (
@@ -20,16 +21,18 @@ export function Rotas() {
       </Route>
       <Route element={<RotaProtegida />}>
         <Route element={<Layout />}>
-          <Route path="/alunos" element={<Alunos />} />
-          <Route path="/alunos/novo" element={<NovoAluno />} />
-          <Route path="/alunos/:id" element={<DetalheAluno />} />
-          <Route path="/acessos" element={<Acessos />} />
-          <Route element={<RotaDoPapel papel="ADMIN" />}>
-            <Route path="/usuarios" element={<UsuariosPainel />} />
+          <Route path="/" element={<Inicio />} />
+          {/* as telas abrem pelos menus do perfil (REQ-17); nenhuma URL leva id (REQ-18) */}
+          <Route element={<RotaDoMenu />}>
+            <Route path={TELAS.alunos} element={<Alunos />} />
+            <Route path={TELAS.novoAluno} element={<NovoAluno />} />
+            <Route path={TELAS.detalheAluno} element={<DetalheAluno />} />
+            <Route path={TELAS.acessos} element={<Acessos />} />
+            <Route path={TELAS.usuarios} element={<UsuariosPainel />} />
           </Route>
         </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/alunos" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

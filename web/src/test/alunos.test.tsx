@@ -19,7 +19,9 @@ describe('REQ-10 tela Alunos', () => {
 
     renderizar('/alunos')
 
-    expect(await screen.findByRole('link', { name: 'Maria Souza' })).toHaveAttribute('href', '/alunos/a-maria')
+    expect(await screen.findByText('Maria Souza')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Maria Souza' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Editar Maria Souza' })).toHaveTextContent('Editar')
     expect(screen.getByText('***.982.247-**')).toBeInTheDocument()
     expect(screen.getByText('Ativo')).toBeInTheDocument()
     expect(screen.getByText('Biometria pendente')).toBeInTheDocument()
@@ -77,6 +79,8 @@ describe('REQ-10 tela Alunos', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Abrir' }))
 
     expect(await screen.findByRole('heading', { name: 'Maria Souza' })).toBeInTheDocument()
+    expect(screen.getByTestId('endereco')).toHaveTextContent(/^\/alunos\/detalhe$/)
+    expect(alunos.detalharAluno).toHaveBeenCalledWith(MARIA.id)
     expect(alunos.buscarPorCpf).toHaveBeenCalledWith('52998224725')
   })
 

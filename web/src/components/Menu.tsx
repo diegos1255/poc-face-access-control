@@ -1,28 +1,23 @@
 import { NavLink } from 'react-router'
 import { useAuth } from '../hooks/useContextos'
+import { menusComTela } from '../utils/menus'
 import { IconeSair } from './ui/Icones'
-
-const ITENS = [
-  { rota: '/alunos', rotulo: 'Alunos', soAdmin: false },
-  { rota: '/acessos', rotulo: 'Acessos', soAdmin: false },
-  { rota: '/usuarios', rotulo: 'Usuários', soAdmin: true },
-]
 
 /**
  * Topo (mesmo do painel-nubank): marca à esquerda, telas no meio e, à direita, quem está conectado e Sair.
- * "Usuários" só aparece para o ADMIN. Até 768 px fica empilhado.
+ * As telas são os menus do perfil vindos da API, na ordem dela (REQ-17). Até 768 px fica empilhado.
  */
 export function Menu() {
-  const { usuario, sair } = useAuth()
+  const { usuario, menus, sair } = useAuth()
   const nome = usuario?.nome ?? ''
-  const itens = ITENS.filter((item) => !item.soAdmin || usuario?.papel === 'ADMIN')
+  const itens = menusComTela(menus)
   return (
     <header className="sticky top-0 z-20 border-b border-purple-100 bg-white/95 backdrop-blur">
       <nav className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between" aria-label="Menu principal">
         <span className="text-xl font-bold tracking-tight text-purple-700">Academia</span>
         <ul aria-label="Telas" className="flex flex-col gap-1 md:flex-row md:justify-center">
           {itens.map((item) => (
-            <li key={item.rota}>
+            <li key={item.codigo}>
               <NavLink to={item.rota}
                 className={({ isActive }) => `block rounded-full px-4 py-2 text-sm motion-safe:transition-colors ${isActive
                   ? 'bg-purple-100 font-semibold text-purple-800'

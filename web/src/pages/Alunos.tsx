@@ -1,12 +1,14 @@
 import { isAxiosError } from 'axios'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { BadgeBiometria, BadgeSituacao } from '../components/ui/BadgeSituacao'
 import { Button } from '../components/ui/Button'
+import { IconeLapis } from '../components/ui/Icones'
 import { Input } from '../components/ui/Input'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Paginacao } from '../components/ui/Paginacao'
 import { Table, type Coluna } from '../components/ui/Table'
+import { useAbrirAluno } from '../hooks/useAbrirAluno'
 import { useToast } from '../hooks/useContextos'
 import { buscarPorCpf, listarAlunos } from '../services/alunos'
 import type { Pagina } from '../types/api'
@@ -14,21 +16,32 @@ import type { Aluno } from '../types/aluno'
 import { extractApiError } from '../utils/apiError'
 import { formatDate, mascararCpf, somenteDigitos } from '../utils/format'
 
-const COLUNAS: Coluna<Aluno>[] = [
-  {
-    titulo: 'Nome',
-    valor: (a) => <Link to={`/alunos/${a.id}`} className="font-medium text-purple-800 hover:underline">{a.nome}</Link>,
-  },
-  { titulo: 'CPF', valor: (a) => <span className="tabular-nums">{a.cpfMascarado}</span> },
-  { titulo: 'Situação', valor: (a) => <BadgeSituacao situacao={a.situacao} /> },
-  { titulo: 'Biometria', valor: (a) => <BadgeBiometria biometria={a.biometria} /> },
-  { titulo: 'Cadastrado em', valor: (a) => formatDate(a.criadoEm) },
-]
+/** Colunas da lista; "Editar" abre o detalhe sem o id na URL (REQ-18). */
+function colunas(abrir: (id: string) => void): Coluna<Aluno>[] {
+  return [
+    { titulo: 'Nome', valor: (a) => <span className="font-medium">{a.nome}</span> },
+    { titulo: 'CPF', valor: (a) => <span className="tabular-nums">{a.cpfMascarado}</span> },
+    { titulo: 'Situação', valor: (a) => <BadgeSituacao situacao={a.situacao} /> },
+    { titulo: 'Biometria', valor: (a) => <BadgeBiometria biometria={a.biometria} /> },
+    { titulo: 'Cadastrado em', valor: (a) => formatDate(a.criadoEm) },
+    {
+      titulo: 'Ações',
+      alinhamento: 'direita',
+      valor: (a) => (
+        <Button variante="secundario" aria-label={`Editar ${a.nome}`} onClick={() => abrir(a.id)}
+          className="inline-flex items-center gap-1.5">
+          <IconeLapis className="h-4 w-4" />
+          Editar
+        </Button>
+      ),
+    },
+  ]
+}
 
 /** Tela inicial (REQ-10): lista por nome, busca por CPF e "Novo aluno". */
 export default function Alunos() {
   const { mostrar } = useToast()
-  const navegar = useNavigate()
+  const abrirAluno = useAbrirAluno()
   const [filtro, setFiltro] = useState('')
   const [nome, setNome] = useState('')
   const [pagina, setPagina] = useState(1)
@@ -63,7 +76,7 @@ export default function Alunos() {
     setBuscandoCpf(true)
     try {
       const aluno = await buscarPorCpf(somenteDigitos(cpf))
-      navegar(`/alunos/${aluno.id}`)
+      abrirAluno(aluno.id)
     } catch (erro) {
       const naoAchou = isAxiosError(erro) && erro.response?.status === 404
       const { mensagem, campos } = extractApiError(erro)
@@ -91,7 +104,7 @@ export default function Alunos() {
           <Button type="submit" variante="secundario" carregando={buscandoCpf} disabled={somenteDigitos(cpf).length !== 11}>Abrir</Button>
         </form>
       </div>
-      <Table colunas={COLUNAS} linhas={dados?.itens ?? []} chave={(a) => a.id} carregando={carregando}
+      <Table colunas={colunas(abrirAluno)} linhas={dados?.itens ?? []} chave={(a) => a.id} carregando={carregando}
         vazio={nome ? 'Nenhum aluno com esse nome.' : 'Nenhum aluno cadastrado'} />
       <Paginacao pagina={pagina} total={dados?.totalPaginas ?? 0} aoMudar={(p) => {
         setCarregando(true)

@@ -4,6 +4,7 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { PageHeader } from '../components/ui/PageHeader'
+import { useAbrirAluno } from '../hooks/useAbrirAluno'
 import { useToast } from '../hooks/useContextos'
 import { useFormulario } from '../hooks/useFormulario'
 import { criarAluno, termoVigente } from '../services/alunos'
@@ -15,6 +16,7 @@ import { mascararCpf, mascararTelefone, somenteDigitos } from '../utils/format'
 export default function NovoAluno() {
   const { mostrar } = useToast()
   const navegar = useNavigate()
+  const abrirAluno = useAbrirAluno()
   const { campos, enviando, formulario, enviarCom } = useFormulario()
   const [termo, setTermo] = useState<Termo | null>(null)
   const [nome, setNome] = useState('')
@@ -43,7 +45,7 @@ export default function NovoAluno() {
       versaoTermo: termo!.versao,
     })
     mostrar('Aluno cadastrado', 'sucesso')
-    navegar(`/alunos/${aluno.id}`)
+    abrirAluno(aluno.id)
   }
 
   return (

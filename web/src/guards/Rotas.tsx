@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { Navigate, Outlet } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 import { Button } from '../components/ui/Button'
 import { useAuth, useToast } from '../hooks/useContextos'
-import type { Papel } from '../types/auth'
+import { SEM_PERMISSAO } from '../utils/apiError'
+import { rotaPadrao, rotaPermitida } from '../utils/menus'
 
 /** Enquanto carrega ou quando falhou, nenhuma rota decide entre login e primeiro acesso. */
 function Esperando() {
@@ -27,23 +28,38 @@ export function RotaProtegida() {
   return <Outlet />
 }
 
-/** Login e primeiro acesso: quem já está logado vai para o início. */
+/** Login e primeiro acesso: quem já está logado vai para o início (a primeira tela do perfil). */
 export function RotaDeEntrada() {
   const { usuario, carregando, erroAoCarregar } = useAuth()
   if (carregando || erroAoCarregar) return <Esperando />
-  if (usuario) return <Navigate to="/alunos" replace />
+  if (usuario) return <Navigate to="/" replace />
   return <Outlet />
 }
 
-function SemPermissao() {
-  const { mostrar } = useToast()
-  useEffect(() => mostrar('Sem permissão'), [mostrar])
-  return <Navigate to="/alunos" replace />
+/** "/": a primeira tela do perfil ou, sem nenhuma, o aviso com Sair (sem laço de redirecionamento). */
+export function Inicio() {
+  const { menus, sair } = useAuth()
+  const padrao = rotaPadrao(menus)
+  if (padrao) return <Navigate to={padrao} replace />
+  return (
+    <div role="status" className="mx-auto max-w-md rounded-2xl border border-zinc-100 bg-white p-6 text-center shadow-sm">
+      <p className="text-sm text-zinc-700">Seu perfil não tem acesso a nenhuma tela.</p>
+      <Button className="mt-4" onClick={() => void sair()}>Sair</Button>
+    </div>
+  )
 }
 
-/** Telas de um papel só (ex.: usuários do painel, só ADMIN); os outros voltam para Alunos com aviso. */
-export function RotaDoPapel({ papel }: { papel: Papel }) {
-  const { usuario } = useAuth()
-  if (usuario?.papel !== papel) return <SemPermissao />
+function SemPermissao() {
+  const { menus } = useAuth()
+  const { mostrar } = useToast()
+  useEffect(() => mostrar(SEM_PERMISSAO), [mostrar])
+  return <Navigate to={rotaPadrao(menus) ?? '/'} replace />
+}
+
+/** Só abre a rota de um menu do perfil, ou uma subrota dela (REQ-17); as outras voltam para a rota padrão. */
+export function RotaDoMenu() {
+  const { menus } = useAuth()
+  const { pathname } = useLocation()
+  if (!rotaPermitida(menus, pathname)) return <SemPermissao />
   return <Outlet />
 }

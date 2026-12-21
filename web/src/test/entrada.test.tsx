@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import * as alunos from '../services/alunos'
 import * as auth from '../services/auth'
 import { MUITAS_TENTATIVAS } from '../utils/apiError'
-import { ADMIN, erroDaApi, renderizar } from './apoio'
+import { ADMIN, erroDaApi, MENU_ACESSOS, MENU_ALUNOS, MENU_USUARIOS, renderizar } from './apoio'
 
 vi.mock('../services/auth')
 vi.mock('../services/alunos')
@@ -18,6 +18,7 @@ describe('REQ-10 primeiro acesso e login', () => {
     vi.mocked(auth.estado).mockResolvedValue({ primeiroAcesso: true, usuario: null })
     vi.mocked(auth.criarPrimeiroAdmin).mockResolvedValue()
     vi.mocked(auth.entrar).mockResolvedValue(ADMIN)
+    vi.mocked(auth.menus).mockResolvedValue([MENU_ALUNOS, MENU_ACESSOS, MENU_USUARIOS])
     renderizar('/primeiro-acesso')
 
     await userEvent.type(await screen.findByLabelText('Nome'), 'Diego')

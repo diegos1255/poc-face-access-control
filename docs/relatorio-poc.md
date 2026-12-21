@@ -8,6 +8,7 @@
 - Consentimento da biometria com versão do termo, revogação (apaga o rosto) e novo aceite.
 - Cadastro do rosto pelo painel: 5 amostras pela janela da catraca; só o vetor de 128 números vai para o banco, cifrado; nenhuma imagem é gravada.
 - Um rosto em um cadastro só: o cadastro recusa o rosto que já reconhece outro aluno (mesmo limiar do 1:N) e mostra o link para ele.
+- Permissões do painel por perfil, vindas do banco (perfil, menu e perfil_menu): a API recusa com 403 a rota cujo menu o perfil não tem, conferindo a cada pedido; o painel monta o menu a partir da API e nenhuma URL leva o id do aluno.
 - Catraca: detecção (YuNet), vivacidade (MiniFASNetV2, 3 quadros reais seguidos), reconhecimento 1:N (SFace, limiar 0,363) e decisão da access-api pela situação do aluno (falha fechada).
 - Histórico de passagens (tela Acessos) e exclusão do aluno pela LGPD, com nova tentativa automática para apagar os vetores quando o face-service estiver fora.
 

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "access-api (ACAD-01)",
-    "description": "API da access-api (REQ-08, REQ-09, REQ-14 parte F7). Sobe com: docker compose up -d. Ordem: Estado → Primeiro acesso (só com o banco vazio) → Login → demais. A sessão vai no cookie ACAD_SESSAO (HttpOnly); o Postman guarda os cookies sozinho. Os dados de exemplo são fictícios (CPF de teste válido); nunca salve dados reais na coleção.",
+    "description": "API da access-api (REQ-08, REQ-09, REQ-14 parte F7, REQ-17). Sobe com: docker compose up -d. Ordem: Estado → Primeiro acesso (só com o banco vazio) → Login → demais. A sessão vai no cookie ACAD_SESSAO (HttpOnly); o Postman guarda os cookies sozinho. Os dados de exemplo são fictícios (CPF de teste válido); nunca salve dados reais na coleção. Permissões: cada rota do painel pertence a um menu (ALUNOS, ACESSOS, USUARIOS); sem o menu no perfil de quem está logado, 403 SEM_PERMISSAO (lido do banco a cada pedido).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -34,6 +34,10 @@
       "value": ""
     },
     {
+      "key": "perfilId",
+      "value": ""
+    },
+    {
       "key": "serviceToken",
       "value": "cole-o-SERVICE_TOKEN-do-.env"
     }
@@ -58,7 +62,7 @@
                 "estado"
               ]
             },
-            "description": "Sem login. {primeiroAcesso, usuario}. Grava o cookie XSRF-TOKEN."
+            "description": "Sem login. {primeiroAcesso, usuario}. Grava o cookie XSRF-TOKEN. O usuário traz perfil {codigo, nome} (no lugar do antigo papel)."
           }
         },
         {
@@ -82,7 +86,7 @@
                 "primeiro-acesso"
               ]
             },
-            "description": "Só com nenhum usuário no banco: cria o ADMIN (201). Depois responde 404. Senha: 10+ caracteres, letra e número, até 72 bytes.",
+            "description": "Só com nenhum usuário no banco: cria o ADMIN (201). Depois responde 404. Senha: 10+ caracteres, letra e número, até 72 bytes. Cria o usuário com o perfil ADMIN; sem esse perfil no banco: 503 PERFIL_ADMIN_AUSENTE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"Diego\",\n  \"email\": \"admin@academia.local\",\n  \"senha\": \"TroqueEsta123\"\n}"
@@ -110,11 +114,29 @@
                 "login"
               ]
             },
-            "description": "200 com o usuário e o cookie ACAD_SESSAO (8 h). Errado: 401 CREDENCIAIS_INVALIDAS. 5 erros em 15 min: 429 MUITAS_TENTATIVAS.",
+            "description": "200 com o usuário e o cookie ACAD_SESSAO (8 h). Errado: 401 CREDENCIAIS_INVALIDAS. 5 erros em 15 min: 429 MUITAS_TENTATIVAS. O usuário traz perfil {codigo, nome} (no lugar do antigo papel).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"admin@academia.local\",\n  \"senha\": \"TroqueEsta123\"\n}"
             }
+          }
+        },
+        {
+          "name": "Meus menus",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/menus",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "menus"
+              ]
+            },
+            "description": "Só logado (401 sem sessão). Os menus do perfil de quem está logado, na ordem do banco: [{codigo, rotulo, rota}]. Mudança em perfil_menu (DBeaver) vale no pedido seguinte, sem sair e entrar."
           }
         },
         {
@@ -139,7 +161,7 @@
       ]
     },
     {
-      "name": "Usuários do painel (ADMIN)",
+      "name": "Usuários do painel (menu USUARIOS)",
       "item": [
         {
           "name": "Listar usuários",
@@ -156,8 +178,40 @@
                 "usuarios"
               ]
             },
-            "description": "Só ADMIN; RECEPCAO recebe 403 SEM_PERMISSAO."
+            "description": "Menu USUARIOS. Cada item traz perfil {id, codigo, nome}. Perfil sem o menu (ex.: RECEPCAO da carga inicial): 403 SEM_PERMISSAO."
           }
+        },
+        {
+          "name": "Listar perfis",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/perfis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "perfis"
+              ]
+            },
+            "description": "Menu USUARIOS. [{id, codigo, nome}] para o campo Perfil do novo usuário."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const recepcao = pm.response.json().find((p) => p.codigo === 'RECEPCAO');",
+                  "  if (recepcao) pm.collectionVariables.set('perfilId', recepcao.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Criar usuário",
@@ -179,10 +233,10 @@
                 "usuarios"
               ]
             },
-            "description": "201. E-mail repetido: 409 EMAIL_JA_CADASTRADO.",
+            "description": "201. Rode 'Listar perfis' antes (guarda o id do perfil RECEPCAO em perfilId). perfilId inexistente: 400 PERFIL_INEXISTENTE. E-mail repetido: 409 EMAIL_JA_CADASTRADO.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nome\": \"Ana Recepção\",\n  \"email\": \"ana@academia.local\",\n  \"senha\": \"Recepcao123\",\n  \"papel\": \"RECEPCAO\"\n}"
+              "raw": "{\n  \"nome\": \"Ana Recepção\",\n  \"email\": \"ana@academia.local\",\n  \"senha\": \"Recepcao123\",\n  \"perfilId\": \"{{perfilId}}\"\n}"
             }
           },
           "event": [
@@ -220,7 +274,7 @@
                 "{{usuarioId}}"
               ]
             },
-            "description": "200; a sessão aberta dele cai no próximo pedido. Desativar a si mesmo: 422 NAO_PODE_DESATIVAR_A_SI; o último ADMIN ativo: 422 ULTIMO_ADMIN.",
+            "description": "200; a sessão aberta dele cai no próximo pedido. Desativar a si mesmo: 422 NAO_PODE_DESATIVAR_A_SI; o último usuário ativo com o menu Usuários: 422 ULTIMO_ADMIN.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"ativo\": false\n}"

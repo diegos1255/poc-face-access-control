@@ -58,6 +58,10 @@ Um `.env` criado antes da F9 tem `BIOMETRIA_BANCO=sqlite`: o modo `api` recusa e
 
 Se a access-api cair, a catraca mostra "NEGADO — sistema indisponível" (falha fechada).
 
+**Perfis e menus.** O que cada usuário do painel vê e pode chamar vem do banco: tabelas `academia.perfil`, `academia.menu` e `academia.perfil_menu` (sem tela nesta POC; edite pelo DBeaver). A carga inicial dá ao perfil `ADMIN` os menus Alunos, Acessos e Usuários, e ao `RECEPCAO` Alunos e Acessos. A mudança vale no pedido seguinte, sem sair e entrar: uma linha nova em `perfil_menu` libera o menu, uma apagada faz a API responder 403 e o painel tirar o menu do topo. O perfil de código `ADMIN` **não pode ser apagado nem renomeado**: o primeiro acesso cria o administrador com ele (sem ele, 503 "Perfil ADMIN não encontrado; confira a migração."). Pelo painel, sempre sobra pelo menos um usuário ativo com o menu Usuários; no DBeaver, não tire o menu `USUARIOS` do último perfil que o tem, senão ninguém mais abre a tela de usuários. Depois da migração V5, quem estava logado precisa entrar de novo.
+
+**Sem id na URL.** O aluno abre pelo botão **Editar** da lista (ou pela busca por CPF) em `/alunos/detalhe`: o código do aluno não aparece na barra de endereço. Recarregar a página (F5) mantém o aluno aberto até sair do painel.
+
 **Um rosto em um cadastro só.** Ao cadastrar um rosto que a catraca já reconhece como outro aluno, o painel recusa com "Este rosto já está cadastrado para outro aluno." e um link "Ver o aluno com este rosto" (com o selo "Excluído", se for o caso). Se o aviso disser "Este rosto está num cadastro que não existe mais", o vetor ficou de um teste feito direto no face-service: na coleção `face-service/postman/`, rode "Limpar o aluno de teste" trocando o `alunoId` pelo id que aparece como `outro_aluno_id=` no terminal do face-service.
 
 ## 4. Parar

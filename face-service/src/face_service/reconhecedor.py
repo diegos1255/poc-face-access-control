@@ -49,30 +49,30 @@ class Reconhecedor:
 
     def __init__(self, limiar: float = LIMIAR_PADRAO):
         self._limiar = limiar
-        self._ids: list[str] = []
-        self._matriz = np.zeros((0, 128), dtype=np.float32)
+        # ids e matriz trocados juntos, numa atribuição só: a janela da catraca lê enquanto a API recarrega
+        self._dados: tuple[list[str], np.ndarray] = ([], np.zeros((0, 128), dtype=np.float32))
 
     def carregar(self, vetores: Sequence[tuple[str, np.ndarray]]) -> None:
         """Carrega e normaliza; vetor zerado ou com NaN é descartado (viraria NaN e negaria todo mundo)."""
         validos = [(aluno_id, v.astype(np.float32)) for aluno_id, v in vetores if _valido(v)]
         if len(validos) < len(vetores):
             log.warning("%d vetor(es) inválido(s) descartado(s) na carga", len(vetores) - len(validos))
-        self._ids = [aluno_id for aluno_id, _ in validos]
         if not validos:
-            self._matriz = np.zeros((0, 128), dtype=np.float32)
+            self._dados = ([], np.zeros((0, 128), dtype=np.float32))
             return
         matriz = np.stack([vetor for _, vetor in validos])
-        self._matriz = matriz / np.linalg.norm(matriz, axis=1, keepdims=True)
+        self._dados = ([aluno_id for aluno_id, _ in validos], matriz / np.linalg.norm(matriz, axis=1, keepdims=True))
 
     def identificar(self, vetor: np.ndarray) -> Identificacao:
-        if not self._ids:
+        ids, matriz = self._dados
+        if not ids:
             return Identificacao(None, 0.0)
-        semelhancas = self._matriz @ vetor.astype(np.float32)
+        semelhancas = matriz @ vetor.astype(np.float32)
         melhor = int(np.argmax(semelhancas))
         semelhanca = float(semelhancas[melhor])
-        aluno_id = self._ids[melhor] if semelhanca >= self._limiar - TOLERANCIA else None
+        aluno_id = ids[melhor] if semelhanca >= self._limiar - TOLERANCIA else None
         return Identificacao(aluno_id, semelhanca)
 
     @property
     def quantidade(self) -> int:
-        return len(self._ids)
+        return len(self._dados[0])

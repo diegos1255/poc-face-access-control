@@ -11,6 +11,7 @@ from typing import Protocol
 import cv2
 import numpy as np
 
+from face_service.cadastro import PainelDoCadastro, Progresso
 from face_service.camera import ALTURA, LARGURA, AbrindoCamera, CameraIndisponivel
 from face_service.detector import Rosto
 from face_service.reconhecedor import Identificacao
@@ -31,6 +32,9 @@ NEGADO = "NEGADO"
 OK = "OK"
 DESCONHECIDO = "DESCONHECIDO"
 TEXTO_FRAUDE = f"{NEGADO} — foto ou tela detectada"
+VERMELHO_TEXTO = (40, 40, 230)
+VERDE_TEXTO = (60, 200, 60)
+ALTURA_FAIXA_CADASTRO = 90
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +93,7 @@ class Tela:
     mensagem: str | None = None
     decisao: Decisao | None = None  # a da faixa na tela
     tempo_ms: int | None = None  # do quadro até a decisão
+    cadastro: bool = False  # True enquanto um cadastro pela API está em andamento
 
 
 class ContadorDeQuadros:
@@ -115,8 +120,10 @@ class Catraca:
         vivacidade: Callable[[np.ndarray, Rosto], float] | None = None,
         sequencia: SequenciaDeVivacidade | None = None,
         relogio: Callable[[], float] = time.monotonic,
+        painel: PainelDoCadastro | None = None,
     ):
         self._camera = camera
+        self._painel = painel
         self._detector = detector
         self._decisor = decisor
         self._vivacidade = vivacidade
@@ -136,6 +143,13 @@ class Catraca:
             return Tela(tela_de_aviso(MSG_ABRINDO_CAMERA), mensagem=MSG_ABRINDO_CAMERA)
         except CameraIndisponivel:
             return Tela(tela_de_aviso(MSG_CAMERA_INDISPONIVEL), mensagem=MSG_CAMERA_INDISPONIVEL)
+        if self._painel is not None:
+            ativo, progresso = self._painel.situacao()
+            if ativo:  # cadastro pela API: mostra o progresso e não decide nem registra passagem
+                self._recomecar_tentativa()
+                self._faixa = None
+                desenhar_progresso(quadro, progresso)
+                return Tela(quadro, rosto=progresso.rosto if progresso else None, cadastro=True)
         inicio = self._relogio()
         self._inicio_quadro = inicio
         rosto = self._detector.detectar_maior(quadro)
@@ -200,6 +214,22 @@ def desenhar_rosto(imagem: np.ndarray, rosto: Rosto) -> None:
     cv2.rectangle(imagem, (x, y), (x + largura, y + altura), AZUL, 2)
     for px, py in rosto.pontos:
         cv2.circle(imagem, (round(px), round(py)), 3, AMARELO, -1)
+
+
+def desenhar_progresso(imagem: np.ndarray, progresso: Progresso | None) -> None:
+    """Faixa de cima do cadastro: "Amostras n de 5" e o motivo da recusa (ou "ok, fique parado")."""
+    if progresso is not None and progresso.rosto is not None:
+        desenhar_rosto(imagem, progresso.rosto)
+    faixa = imagem[:ALTURA_FAIXA_CADASTRO]  # o Pillow só converte a faixa do texto, não o quadro inteiro
+    faixa[:] = faixa // 3
+    if progresso is None:
+        escrever(faixa, "Cadastro: olhe para a câmera", (16, 6), AMARELO, 32)
+        return
+    escrever(faixa, f"Cadastro: amostras {progresso.aprovadas} de {progresso.alvo}", (16, 6), AMARELO, 32)
+    if progresso.qualidade.ok:
+        escrever(faixa, "ok, fique parado", (16, 46), VERDE_TEXTO, 28)
+    else:
+        escrever(faixa, ", ".join(progresso.qualidade.motivos), (16, 46), VERMELHO_TEXTO, 28)
 
 
 def desenhar_faixa(imagem: np.ndarray, decisao: Decisao) -> None:

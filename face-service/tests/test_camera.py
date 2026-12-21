@@ -104,3 +104,21 @@ def test_nenhum_backend_abre_e_reabre_com_pausa_alternando():
     assert dormir.pausas == [2.0, 2.0, 2.0]
     with pytest.raises(CameraIndisponivel):
         camera.ler()
+
+
+def test_situacao_ok_com_quadro_recente_sem_consumir_o_quadro():
+    camera, _, _, _ = montar({cv2.CAP_MSMF: [CapturaFalsa([QUADRO])]})
+    camera.trabalhar()
+
+    assert camera.situacao() == "ok"
+    assert camera.ler() is QUADRO  # o /saude não roubou o quadro da janela
+
+
+def test_situacao_indisponivel_antes_do_primeiro_quadro_e_com_quadro_velho():
+    camera, relogio, _, _ = montar({cv2.CAP_MSMF: [CapturaFalsa([QUADRO])]})
+    assert camera.situacao() == "indisponivel"
+
+    camera.trabalhar()
+    relogio.agora += 3.1
+
+    assert camera.situacao() == "indisponivel"

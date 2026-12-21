@@ -43,7 +43,8 @@ class RepositorioDeVetores:
     def __init__(self, caminho: Path, cifrador: CifradorDeVetor):
         caminho.parent.mkdir(parents=True, exist_ok=True)
         self._cifrador = cifrador
-        self._conexao = sqlite3.connect(caminho)
+        # a API usa o repositório de várias threads, sempre uma por vez (trava do ServicoDeRostos)
+        self._conexao = sqlite3.connect(caminho, check_same_thread=False)
         self._conexao.executescript(MIGRACAO.read_text(encoding="utf-8") + ";" + TABELA_PESSOA_DE_TESTE)
 
     def gravar(self, aluno_id: str, vetores: Sequence[np.ndarray], substituir: bool = False) -> int:
@@ -88,6 +89,15 @@ class RepositorioDeVetores:
     def apagar(self, aluno_id: str) -> int:
         with self._conexao:
             return self._conexao.execute("DELETE FROM vetor WHERE aluno_id = ?", (id_canonico(aluno_id),)).rowcount
+
+    def contagem(self) -> tuple[int, int]:
+        """(alunos com vetor, vetores dos alunos), sem as pessoas de teste do comando cadastrar."""
+        sql = (
+            "SELECT COUNT(DISTINCT aluno_id), COUNT(*) FROM vetor "
+            "WHERE aluno_id NOT IN (SELECT aluno_id FROM pessoa_teste)"
+        )
+        alunos, vetores = self._conexao.execute(sql).fetchone()
+        return alunos, vetores
 
     def id_do_apelido(self, apelido: str) -> str | None:
         sql = "SELECT aluno_id FROM pessoa_teste WHERE apelido = ?"

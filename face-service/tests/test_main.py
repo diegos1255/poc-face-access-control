@@ -87,3 +87,13 @@ def test_limpar_medicao_com_forcar_apaga_mesmo_sem_relatorio(monkeypatch, tmp_pa
     assert main(["limpar-medicao", "--forcar"]) == 0
     assert not (tmp_path / "medicao-fraude.csv").exists()
     assert "não foi registrada" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("token", ["", "troque"])
+def test_api_sem_token_de_servico_termina_antes_de_abrir_a_camera(monkeypatch, capsys, token):
+    monkeypatch.setenv("BIOMETRIA_CHAVE", base64.b64encode(os.urandom(32)).decode())
+    monkeypatch.setenv("SERVICE_TOKEN", token)
+    monkeypatch.setattr("face_service.__main__.Camera", lambda **_: pytest.fail("abriu a câmera"))
+
+    assert main(["api"]) == 1
+    assert "SERVICE_TOKEN" in capsys.readouterr().err

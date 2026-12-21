@@ -47,6 +47,7 @@ class Config:
     limiar_semelhanca: float = 0.363
     limiar_vivacidade: float = 0.80
     quadros_reais: int = 3
+    service_token: str | None = None  # cabeçalho X-Service-Token da API (F6)
 
     @classmethod
     def de_ambiente(cls, ambiente: Mapping[str, str]) -> "Config":
@@ -56,6 +57,7 @@ class Config:
             limiar_semelhanca=_fracao(ambiente, "LIMIAR_SEMELHANCA", 0.363),
             limiar_vivacidade=_fracao(ambiente, "LIMIAR_VIVACIDADE", 0.80),
             quadros_reais=_inteiro_positivo(ambiente, "QUADROS_REAIS", 3),
+            service_token=ambiente.get("SERVICE_TOKEN"),
         )
 
     @classmethod

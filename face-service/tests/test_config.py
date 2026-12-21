@@ -42,3 +42,8 @@ def test_vivacidade_padrao_e_do_ambiente():
 def test_quadros_reais_precisa_ser_pelo_menos_1():
     with pytest.raises(ValueError, match="QUADROS_REAIS"):
         Config.de_ambiente({"QUADROS_REAIS": "0"})
+
+
+def test_le_o_token_de_servico_do_ambiente():
+    assert Config.de_ambiente({"SERVICE_TOKEN": "abc"}).service_token == "abc"
+    assert Config.de_ambiente({}).service_token is None

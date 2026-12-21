@@ -333,3 +333,26 @@ def test_log_tem_o_tempo_da_tentativa_e_o_do_quadro_que_decidiu(caplog):
 
     assert "tempo_ms=300" in caplog.text
     assert "tempo_quadro_ms=100" in caplog.text
+
+
+def test_com_cadastro_em_andamento_a_janela_mostra_o_progresso_e_nao_decide(caplog):
+    from face_service.cadastro import PainelDoCadastro, Progresso
+    from face_service.qualidade import Qualidade
+
+    class DecisorQueNaoPodeSerChamado:
+        def decidir(self, _q, _r):
+            raise AssertionError("decidiu durante o cadastro")
+
+    painel = PainelDoCadastro()
+    painel.comecar()
+    painel.atualizar(Progresso(QUADRO, ROSTO, Qualidade(True, ()), aprovadas=2))
+    catraca = Catraca(CameraFalsa([QUADRO.copy()]), DetectorFalso(ROSTO), decisor=DecisorQueNaoPodeSerChamado(),
+                      vivacidade=lambda _q, _r: 0.99, painel=painel, relogio=RelogioFalso(0.1))
+
+    with caplog.at_level(logging.INFO, logger="face_service.catraca"):
+        tela = catraca.passo()
+
+    assert tela.decisao is None
+    assert tela.cadastro is True
+    assert "passagem" not in caplog.text
+    assert tela.imagem[:90].any()  # a faixa de cima com "Cadastro: amostras 2 de 5"

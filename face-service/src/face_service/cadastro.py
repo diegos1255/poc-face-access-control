@@ -52,6 +52,32 @@ class Progresso:
     alvo: int = ALVO_AMOSTRAS
 
 
+class PainelDoCadastro:
+    """Cadastro pela API em andamento e o último progresso, para a janela da catraca mostrar e não decidir."""
+
+    def __init__(self):
+        self._trava = threading.Lock()
+        self._ativo = False
+        self._progresso: Progresso | None = None
+
+    def comecar(self) -> None:
+        with self._trava:
+            self._ativo, self._progresso = True, None
+
+    def atualizar(self, progresso: Progresso) -> None:
+        with self._trava:
+            if self._ativo:
+                self._progresso = progresso
+
+    def terminar(self) -> None:
+        with self._trava:
+            self._ativo, self._progresso = False, None
+
+    def situacao(self) -> tuple[bool, Progresso | None]:
+        with self._trava:
+            return self._ativo, self._progresso
+
+
 class Amostragem:
     def __init__(
         self,

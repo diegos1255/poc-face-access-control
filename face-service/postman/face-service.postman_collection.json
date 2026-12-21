@@ -1,0 +1,173 @@
+{
+  "info": {
+    "name": "face-service (ACAD-01)",
+    "description": "API do face-service (REQ-07). Defina serviceToken com o SERVICE_TOKEN do .env (nunca salve o valor real na coleção exportada). Sobe com: python -m face_service api",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8100"
+    },
+    {
+      "key": "serviceToken",
+      "value": "cole-aqui-o-SERVICE_TOKEN"
+    },
+    {
+      "key": "alunoId",
+      "value": "9b1e6c1a-0000-4000-8000-000000000001"
+    }
+  ],
+  "item": [
+    {
+      "name": "Saúde",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/saude",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "saude"
+          ]
+        },
+        "description": "Sem token. 200 {camera, alunos, vetores}."
+      }
+    },
+    {
+      "name": "Cadastrar rosto",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Service-Token",
+            "value": "{{serviceToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/rostos/{{alunoId}}/cadastro?substituir=false",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "rostos",
+            "{{alunoId}}",
+            "cadastro"
+          ],
+          "query": [
+            {
+              "key": "substituir",
+              "value": "false"
+            }
+          ]
+        },
+        "description": "Abre a amostragem na webcam (até 20 s). 201 {alunoId, amostras}; 409 BIOMETRIA_JA_CADASTRADA / CADASTRO_EM_ANDAMENTO / CADASTRO_CANCELADO; 422 QUALIDADE_INSUFICIENTE; 503 CAMERA_INDISPONIVEL; 400 ID_INVALIDO."
+      }
+    },
+    {
+      "name": "Substituir rosto",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Service-Token",
+            "value": "{{serviceToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/rostos/{{alunoId}}/cadastro?substituir=true",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "rostos",
+            "{{alunoId}}",
+            "cadastro"
+          ],
+          "query": [
+            {
+              "key": "substituir",
+              "value": "true"
+            }
+          ]
+        },
+        "description": "Troca os vetores antigos pelos novos."
+      }
+    },
+    {
+      "name": "Excluir rosto",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Service-Token",
+            "value": "{{serviceToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/rostos/{{alunoId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "rostos",
+            "{{alunoId}}"
+          ]
+        },
+        "description": "204, com ou sem vetores; cancela o cadastro em andamento do mesmo id."
+      }
+    },
+    {
+      "name": "Identificar (JPEG)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Service-Token",
+            "value": "{{serviceToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "image/jpeg"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/identificar",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identificar"
+          ]
+        },
+        "description": "Corpo binário image/jpeg até 2 MB (escolha o arquivo em Body > binary). 200 {alunoId, semelhanca, vivacidade, motivo: OK|DESCONHECIDO|FRAUDE|SEM_ROSTO}.",
+        "body": {
+          "mode": "file",
+          "file": {
+            "src": ""
+          }
+        }
+      }
+    },
+    {
+      "name": "Sem token (401)",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/rostos/{{alunoId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "rostos",
+            "{{alunoId}}"
+          ]
+        },
+        "description": "Esperado 401 TOKEN_INVALIDO."
+      }
+    }
+  ]
+}

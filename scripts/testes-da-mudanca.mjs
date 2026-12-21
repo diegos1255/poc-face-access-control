@@ -37,10 +37,12 @@ const juntar = (codigo) => {
 };
 const unicos = (lista) => [...new Set(lista.filter(Boolean))];
 
-// No pytest o que vale é o arquivo; suíte sem arquivo (nome achado fora de um arquivo de teste) é ignorada
-const semArquivo = porAlvo.python.filter((t) => !t.arquivo).map((t) => t.suite);
+// No pytest o que vale é o arquivo. A fumaça vem como "python:<caminho .py>:" (o caminho no lugar da suíte);
+// suíte sem arquivo e que não é caminho (nome achado fora de um arquivo de teste) é ignorada
+const arquivoPython = (t) => t.arquivo || (t.suite.endsWith('.py') ? t.suite : '');
+const semArquivo = porAlvo.python.filter((t) => !arquivoPython(t)).map((t) => t.suite);
 if (semArquivo.length) console.log(`suítes python sem arquivo, ignoradas: ${unicos(semArquivo).join(', ')}`);
-const python = unicos(porAlvo.python.map((t) => t.arquivo));
+const python = unicos(porAlvo.python.map(arquivoPython));
 if (porAlvo.python.length && !python.length) {
   console.error('pediram testes python, mas nenhum veio com arquivo: nada foi testado');
   juntar(1);

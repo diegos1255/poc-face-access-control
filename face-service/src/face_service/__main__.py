@@ -4,6 +4,7 @@
     python -m face_service cadastrar <apelido> [--substituir]
                                                          cadastra o rosto de uma pessoa de teste (só F3 a F5)
     python -m face_service limpar-medicao                apaga o SQLite e os CSVs da medição
+    python -m face_service api                           sobe a API em 127.0.0.1:8100 com a janela da catraca junto
 """
 
 import argparse
@@ -11,20 +12,24 @@ import logging
 import sqlite3
 import sys
 import threading
+import time
 from datetime import datetime
 
 import cv2
+import uvicorn
 
 from face_service import qualidade
+from face_service.api import ServicoDeRostos, criar_app
 from face_service.cadastro import (
     Amostragem,
     CadastroCancelado,
+    PainelDoCadastro,
     Progresso,
     QualidadeInsuficiente,
     cadastrar_pessoa_de_teste,
 )
 from face_service.camera import Camera, CameraIndisponivel
-from face_service.catraca import AMARELO, Catraca, DecisorLocal, desenhar_rosto
+from face_service.catraca import Catraca, DecisorLocal, desenhar_progresso
 from face_service.config import Config
 from face_service.cripto import ChaveInvalida, CifradorDeVetor, chave_de_base64
 from face_service.detector import DetectorDeRosto
@@ -38,15 +43,13 @@ from face_service.repositorio import (
     RepositorioDeVetores,
     VetoresIlegiveis,
 )
-from face_service.texto import escrever
 from face_service.vivacidade import AvaliadorDeVivacidade, SequenciaDeVivacidade
 
 JANELA_CATRACA = "Catraca"
 JANELA_CADASTRO = "Cadastro"
 TECLA_SAIR = ord("q")
-VERMELHO = (40, 40, 230)
-VERDE = (60, 200, 60)
-ALTURA_FAIXA = 90
+HOST_API = "127.0.0.1"  # R-5 / PJ-07: nunca 0.0.0.0
+PORTA_API = 8100
 
 
 def abrir_catraca(config: Config) -> int:
@@ -58,21 +61,102 @@ def abrir_catraca(config: Config) -> int:
             repositorio.fechar()
         reconhecedor = Reconhecedor(limiar=config.limiar_semelhanca)
         reconhecedor.carregar(vetores)
-        decisor = DecisorLocal(Vetorizador(), reconhecedor, apelidos)
-        detector = DetectorDeRosto()
-        vivacidade = AvaliadorDeVivacidade()
+        camera = Camera(indice=config.camera_indice)
+        catraca = _montar_catraca(config, camera, reconhecedor, apelidos)
     except (ChaveInvalida, VetoresIlegiveis, FileNotFoundError, ModeloCorrompido, sqlite3.Error) as erro:
         print(erro, file=sys.stderr)
         return 1
+    _resumo(config, len(apelidos), reconhecedor.quantidade)
+    camera.iniciar()
+    try:
+        return _rodar_janela(catraca)
+    finally:
+        camera.fechar()
+
+
+def abrir_api(config: Config) -> int:
+    """API em 127.0.0.1:8100 numa thread e a janela da catraca na principal, com a mesma câmera e matriz."""
+    if not config.service_token or config.service_token == "troque":
+        print("SERVICE_TOKEN ausente no .env: rode scripts/gerar_env.py ou defina um token.", file=sys.stderr)
+        return 1
+    try:
+        repositorio = RepositorioDeVetores(BANCO_PADRAO, CifradorDeVetor(chave_de_base64(config.biometria_chave)))
+    except (ChaveInvalida, sqlite3.Error) as erro:
+        print(erro, file=sys.stderr)
+        return 1
+    try:
+        reconhecedor = Reconhecedor(limiar=config.limiar_semelhanca)
+        camera = Camera(indice=config.camera_indice)
+        servico = ServicoDeRostos(
+            camera=camera,
+            detector=DetectorDeRosto(),
+            avaliar=qualidade.AvaliadorDeQualidade(AvaliadorDeVivacidade(), config.limiar_vivacidade),
+            vetorizar=Vetorizador(),
+            vivacidade=AvaliadorDeVivacidade(),
+            repositorio=repositorio,
+            reconhecedor=reconhecedor,
+            limiar_vivacidade=config.limiar_vivacidade,
+        )
+        apelidos = repositorio.apelidos()
+        catraca = _montar_catraca(config, camera, reconhecedor, apelidos, painel=servico.painel)
+    except (VetoresIlegiveis, FileNotFoundError, ModeloCorrompido, sqlite3.Error) as erro:
+        print(erro, file=sys.stderr)
+        repositorio.fechar()
+        return 1
+    servidor = uvicorn.Server(
+        uvicorn.Config(criar_app(servico, config.service_token), host=HOST_API, port=PORTA_API,
+                       log_level="warning", access_log=False, timeout_graceful_shutdown=2)
+    )
+    thread = threading.Thread(target=servidor.run, name="api", daemon=True)
+    thread.start()
+    try:
+        if not _esperar_api(servidor, thread):
+            print(f"A API não subiu em {HOST_API}:{PORTA_API}: a porta está em uso?", file=sys.stderr)
+            return 1
+        _resumo(config, len(apelidos), reconhecedor.quantidade)
+        print(f"API em http://{HOST_API}:{PORTA_API} (q na janela encerra a API e a catraca).")
+        camera.iniciar()
+        try:
+            return _rodar_janela(catraca)
+        finally:
+            camera.fechar()
+    finally:
+        servico.cancelar_todos()  # o cadastro em andamento termina com 409 e não grava nada
+        servidor.should_exit = True
+        thread.join(timeout=5)
+        if not thread.is_alive():  # com a API ainda de pé, o processo termina e o SQLite fecha com ele
+            repositorio.fechar()
+
+
+def _esperar_api(servidor: uvicorn.Server, thread: threading.Thread, limite: float = 10.0) -> bool:
+    fim = time.monotonic() + limite
+    while time.monotonic() < fim and thread.is_alive() and not servidor.started:
+        time.sleep(0.05)
+    return servidor.started
+
+
+def _montar_catraca(
+    config: Config,
+    camera: Camera,
+    reconhecedor: Reconhecedor,
+    apelidos: dict[str, str],
+    painel: PainelDoCadastro | None = None,
+) -> Catraca:
+    decisor = DecisorLocal(Vetorizador(), reconhecedor, apelidos)
+    sequencia = SequenciaDeVivacidade(config.limiar_vivacidade, config.quadros_reais)
+    return Catraca(camera, DetectorDeRosto(), decisor=decisor, vivacidade=AvaliadorDeVivacidade(),
+                   sequencia=sequencia, painel=painel)
+
+
+def _resumo(config: Config, pessoas: int, vetores: int) -> None:
     print(
-        f"{len(apelidos)} pessoa(s), {reconhecedor.quantidade} vetor(es), limiar {config.limiar_semelhanca}, "
+        f"{pessoas} pessoa(s) de teste, {vetores} vetor(es), limiar {config.limiar_semelhanca}, "
         f"vivacidade {config.limiar_vivacidade} em {config.quadros_reais} quadros seguidos."
     )
-    camera = Camera(indice=config.camera_indice)
-    sequencia = SequenciaDeVivacidade(config.limiar_vivacidade, config.quadros_reais)
-    catraca = Catraca(camera, detector, decisor=decisor, vivacidade=vivacidade, sequencia=sequencia)
+
+
+def _rodar_janela(catraca: Catraca) -> int:
     cv2.namedWindow(JANELA_CATRACA, cv2.WINDOW_AUTOSIZE)
-    camera.iniciar()
     try:
         while True:
             tela = catraca.passo()
@@ -82,7 +166,6 @@ def abrir_catraca(config: Config) -> int:
             if tecla == TECLA_SAIR or _janela_fechada(JANELA_CATRACA):
                 return 0
     finally:
-        camera.fechar()
         cv2.destroyAllWindows()
 
 
@@ -164,15 +247,7 @@ def limpar(forcar: bool) -> int:
 
 def _mostrar_progresso(progresso: Progresso, cancelar: threading.Event) -> None:
     imagem = progresso.quadro.copy()
-    if progresso.rosto is not None:
-        desenhar_rosto(imagem, progresso.rosto)
-    faixa = imagem[:ALTURA_FAIXA]  # o Pillow só converte a faixa do texto, não o quadro inteiro
-    faixa[:] = faixa // 3
-    escrever(faixa, f"Amostras {progresso.aprovadas} de {progresso.alvo}", (16, 6), AMARELO, 32)
-    if progresso.qualidade.ok:
-        escrever(faixa, "ok, fique parado", (16, 46), VERDE, 28)
-    else:
-        escrever(faixa, ", ".join(progresso.qualidade.motivos), (16, 46), VERMELHO, 28)
+    desenhar_progresso(imagem, progresso)
     cv2.imshow(JANELA_CADASTRO, imagem)
     if (cv2.waitKey(1) & 0xFF) == TECLA_SAIR or _janela_fechada(JANELA_CADASTRO):
         cancelar.set()
@@ -194,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     cadastro.add_argument("--substituir", action="store_true", help="troca o rosto já cadastrado")
     limpeza = comandos.add_parser("limpar-medicao", help="apaga o SQLite e os CSVs da medição")
     limpeza.add_argument("--forcar", action="store_true", help="apaga mesmo com coleta de fraude sem relatório")
+    comandos.add_parser("api", help="sobe a API do face-service com a janela da catraca junto")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
@@ -207,6 +283,8 @@ def main(argv: list[str] | None = None) -> int:
         return cadastrar(config, args.apelido, args.substituir)
     if args.comando == "limpar-medicao":
         return limpar(args.forcar)
+    if args.comando == "api":
+        return abrir_api(config)
     return 2
 
 

@@ -80,6 +80,12 @@ class Camera:
             self._numero_lido = self._numero
             return self._quadro
 
+    def situacao(self) -> str:
+        """"ok" com quadro recente; senão "indisponivel". Não consome o quadro (para o /saude)."""
+        with self._novo:
+            recente = self._relogio() - self._desde <= SEM_QUADRO_MAXIMO_SEGUNDOS
+            return "ok" if self._quadro is not None and recente else "indisponivel"
+
     def iniciar(self) -> None:
         self._thread = threading.Thread(target=self._laco, name="camera", daemon=True)
         self._thread.start()

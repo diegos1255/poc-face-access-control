@@ -19,6 +19,7 @@ import br.com.academia.accessapi.security.CsrfCookieFilter;
 import br.com.academia.accessapi.security.JwtCookieFilter;
 import br.com.academia.accessapi.security.JwtService;
 import br.com.academia.accessapi.security.RespostaDeErro;
+import br.com.academia.accessapi.security.ServiceTokenFilter;
 import br.com.academia.accessapi.repository.UsuarioPainelRepository;
 
 @Configuration
@@ -31,7 +32,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain filtros(HttpSecurity http, JwtService jwt, UsuarioPainelRepository usuarios,
-            RespostaDeErro erro) throws Exception {
+            RespostaDeErro erro, AcademiaProperties propriedades) throws Exception {
         http
             .csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
@@ -49,6 +50,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(rotas -> rotas
                 .requestMatchers(HttpMethod.GET, "/api/auth/estado").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/primeiro-acesso", "/api/auth/login", "/api/auth/logout").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/acessos").hasRole(ServiceTokenFilter.PAPEL)
                 .requestMatchers("/api/usuarios/**", "/api/usuarios").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .exceptionHandling(excecoes -> excecoes
@@ -62,6 +64,7 @@ public class SecurityConfig {
                     }
                 }))
             .addFilterBefore(new JwtCookieFilter(jwt, usuarios), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new ServiceTokenFilter(propriedades.serviceToken(), erro), JwtCookieFilter.class)
             .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
         return http.build();
     }

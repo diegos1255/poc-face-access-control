@@ -68,10 +68,22 @@ public class BiometriaService {
         } catch (FaceServiceErroException e) {
             throw new ApiException(HttpStatus.valueOf(e.getStatus()), e.getCodigo(), e.getMessage());
         }
-        transacao.executeWithoutResult(status -> {
-            alunos.findById(alunoId).ifPresent(a -> a.setBiometria(SituacaoBiometria.CADASTRADA));
+        boolean aindaPode = Boolean.TRUE.equals(transacao.execute(status -> {
+            var aluno = alunos.travar(alunoId).orElse(null);
+            if (aluno == null || aluno.getSituacao() == SituacaoAluno.EXCLUIDO || semConsentimento(alunoId)) {
+                return false;
+            }
+            aluno.setBiometria(SituacaoBiometria.CADASTRADA);
             pendencias.removerCompensacaoERevogacao(alunoId);
-        });
+            return true;
+        }));
+        if (!aindaPode) {
+            // excluído ou revogado durante a captura: os vetores recém-gravados não têm base legal (PJ-05)
+            compensar(alunoId);
+            log.warn("cadastro do rosto descartado; aluno excluido ou sem consentimento aluno_id={}", alunoId);
+            throw new ApiException(HttpStatus.CONFLICT, "CADASTRO_CANCELADO",
+                "o aluno foi excluído ou revogou o consentimento durante o cadastro; o rosto foi descartado");
+        }
         log.info("biometria cadastrada aluno_id={} amostras={}", alunoId, amostras);
         return new BiometriaResposta(amostras);
     }
@@ -82,13 +94,15 @@ public class BiometriaService {
         if (aluno.getSituacao() == SituacaoAluno.EXCLUIDO) {
             throw AlunoService.alunoExcluido();
         }
-        boolean semConsentimento = consentimentos.findTopByAlunoIdOrderByAceitoEmDesc(alunoId)
-            .map(c -> !c.vigente()).orElse(true);
-        if (semConsentimento) {
+        if (semConsentimento(alunoId)) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "SEM_CONSENTIMENTO",
                 "o aluno revogou o consentimento; registre um novo aceite antes de cadastrar o rosto");
         }
         return aluno.getBiometria() == SituacaoBiometria.PENDENTE || substituir;
+    }
+
+    private boolean semConsentimento(UUID alunoId) {
+        return consentimentos.findTopByAlunoIdOrderByAceitoEmDesc(alunoId).map(c -> !c.vigente()).orElse(true);
     }
 
     /** O face-service pode ter gravado depois do prazo: apaga; se não der, fica a pendência para o job (CMP-14). */

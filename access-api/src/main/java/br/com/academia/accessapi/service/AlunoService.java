@@ -107,7 +107,7 @@ public class AlunoService {
 
     @Transactional
     public AlunoResposta alterarSituacao(UUID id, SituacaoAluno situacao) {
-        var aluno = buscar(id);
+        var aluno = alunos.travar(id).orElseThrow(() -> ApiException.naoEncontrado("aluno não encontrado"));
         if (aluno.getSituacao() == SituacaoAluno.EXCLUIDO) {
             throw alunoExcluido();
         }

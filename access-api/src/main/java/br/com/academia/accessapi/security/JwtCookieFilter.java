@@ -34,7 +34,9 @@ public class JwtCookieFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest pedido, HttpServletResponse resposta, FilterChain cadeia)
             throws ServletException, IOException {
         Cookie cookie = WebUtils.getCookie(pedido, JwtService.COOKIE);
-        if (cookie != null && !cookie.getValue().isBlank()) {
+        // o pedido do face-service já veio autenticado pelo token de serviço (ServiceTokenFilter)
+        boolean jaAutenticado = SecurityContextHolder.getContext().getAuthentication() != null;
+        if (!jaAutenticado && cookie != null && !cookie.getValue().isBlank()) {
             jwt.ler(cookie.getValue())
                 .flatMap(sessao -> usuarios.findById(sessao.usuarioId())
                     .filter(u -> u.isAtivo() && sessao.sessaoVersao() != null && u.getSessaoVersao() == sessao.sessaoVersao()))

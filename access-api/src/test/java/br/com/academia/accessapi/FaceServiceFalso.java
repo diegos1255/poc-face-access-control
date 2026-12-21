@@ -20,6 +20,9 @@ public final class FaceServiceFalso {
     private static volatile String corpoCadastro;
     private static volatile int statusExclusao;
     private static volatile long atrasoMs;
+    /** Roda no meio do pedido, antes da resposta: simula o que acontece enquanto o face-service trabalha. */
+    private static volatile Runnable aoExcluir = () -> { };
+    private static volatile Runnable aoCadastrar = () -> { };
     public static final List<String> PEDIDOS = new CopyOnWriteArrayList<>();
     public static final List<String> TOKENS = new CopyOnWriteArrayList<>();
 
@@ -47,6 +50,8 @@ public final class FaceServiceFalso {
         corpoCadastro = "{\"alunoId\":\"x\",\"amostras\":5}";
         statusExclusao = 204;
         atrasoMs = 0;
+        aoExcluir = () -> { };
+        aoCadastrar = () -> { };
         PEDIDOS.clear();
         TOKENS.clear();
     }
@@ -60,6 +65,14 @@ public final class FaceServiceFalso {
         statusExclusao = status;
     }
 
+    public static void duranteAExclusao(Runnable acao) {
+        aoExcluir = acao;
+    }
+
+    public static void duranteOCadastro(Runnable acao) {
+        aoCadastrar = acao;
+    }
+
     public static void atrasarCadastro(long ms) {
         atrasoMs = ms;
     }
@@ -70,10 +83,12 @@ public final class FaceServiceFalso {
         PEDIDOS.add(metodo + " " + caminho);
         TOKENS.add(String.valueOf(troca.getRequestHeaders().getFirst("X-Service-Token")));
         if ("DELETE".equals(metodo)) {
+            aoExcluir.run();
             troca.sendResponseHeaders(statusExclusao, -1);
             troca.close();
             return;
         }
+        aoCadastrar.run();
         if (atrasoMs > 0) {
             try {
                 Thread.sleep(atrasoMs);

@@ -61,6 +61,7 @@ public abstract class IntegracaoBase {
         registro.add("academia.chave-hmac", () -> CHAVE_HMAC);
         registro.add("academia.service-token", () -> SERVICE_TOKEN);
         registro.add("academia.face-service.url", FaceServiceFalso::url);
+        registro.add("academia.agendamento.ativo", () -> "false"); // o teste chama o job na hora certa
     }
 
     protected static String urlAcademia() {
@@ -75,7 +76,7 @@ public abstract class IntegracaoBase {
 
     @BeforeEach
     void limparBanco() {
-        jdbc.execute("TRUNCATE consentimento, pendencia_biometria, aluno, tentativa_login, usuario_painel CASCADE");
+        jdbc.execute("TRUNCATE acesso, consentimento, pendencia_biometria, aluno, tentativa_login, usuario_painel CASCADE");
         FaceServiceFalso.reiniciar();
     }
 

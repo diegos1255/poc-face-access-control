@@ -1,4 +1,4 @@
-# PostgreSQL e access-api (F7). O face-service roda direto no Windows (a webcam não entra no Docker).
+# PostgreSQL, access-api (F7) e painel web (F8). O face-service roda direto no Windows (a webcam não entra no Docker).
 # Portas presas a 127.0.0.1 (PJ-07). Segredos vêm do .env da raiz (python scripts/gerar_env.py).
 # Os testes automáticos nunca usam este compose: usam Testcontainers (PJ-06).
 services:
@@ -41,6 +41,13 @@ services:
       - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8180:8180"
+
+  web:
+    build: ./web
+    depends_on:
+      - access-api
+    ports:
+      - "127.0.0.1:3020:80"
 
 volumes:
   pgdata:

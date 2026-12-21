@@ -86,7 +86,7 @@
       "web/src/App.test.tsx"
     ],
     "timeoutSegundos": 900,
-    "suiteDeTeste": "(?:(?:class|struct|object)\\s+|def\\s+)([A-Za-z_][A-Za-z0-9_]*Tests?|test_\\w+)\\b"
+    "suiteDeTeste": "(?:(?:class|struct|object)\\s+|^[\\s\\S]*?\\bdef\\s+)([A-Za-z_][A-Za-z0-9_]*Tests?|test_\\w+)\\b"
   },
   "app": {
     "url": "http://127.0.0.1:3020",

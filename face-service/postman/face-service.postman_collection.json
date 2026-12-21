@@ -63,7 +63,7 @@
             }
           ]
         },
-        "description": "Abre a amostragem na webcam (até 20 s). 201 {alunoId, amostras}; 409 BIOMETRIA_JA_CADASTRADA / CADASTRO_EM_ANDAMENTO / CADASTRO_CANCELADO; 422 QUALIDADE_INSUFICIENTE; 503 CAMERA_INDISPONIVEL; 400 ID_INVALIDO."
+        "description": "Abre a amostragem na webcam (até 20 s). 201 {alunoId, amostras}; 409 BIOMETRIA_JA_CADASTRADA / CADASTRO_EM_ANDAMENTO / CADASTRO_CANCELADO; 422 QUALIDADE_INSUFICIENTE; 503 CAMERA_INDISPONIVEL; 400 ID_INVALIDO. 409 ROSTO_DE_OUTRO_ALUNO {..., outroAlunoId} quando o rosto já reconhece outro id (REQ-16); nada é gravado."
       }
     },
     {
@@ -167,6 +167,29 @@
           ]
         },
         "description": "Esperado 401 TOKEN_INVALIDO."
+      }
+    },
+    {
+      "name": "Limpar o aluno de teste (rode no fim)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Service-Token",
+            "value": "{{serviceToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/rostos/{{alunoId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "rostos",
+            "{{alunoId}}"
+          ]
+        },
+        "description": "Apaga o vetor do id de teste {{alunoId}}. Sem isso o rosto fica num cadastro que não existe na access-api e o painel avisa \"Este rosto está num cadastro que não existe mais\" ao cadastrar o mesmo rosto num aluno de verdade (REQ-16). Também serve para apagar um vetor órfão: troque o alunoId pelo outroAlunoId do aviso."
       }
     }
   ]

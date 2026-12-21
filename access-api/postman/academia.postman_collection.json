@@ -450,7 +450,7 @@
                 }
               ]
             },
-            "description": "Precisa do face-service no ar (python -m face_service api): a janela entra em 'Cadastro'. 201 {amostras}. Aluno PENDENTE sempre substitui. Sem resposta em 30 s: 503 FACE_SERVICE_INDISPONIVEL e compensação."
+            "description": "Precisa do face-service no ar (python -m face_service api): a janela entra em 'Cadastro'. 201 {amostras}. Aluno PENDENTE sempre substitui. Sem resposta em 30 s: 503 FACE_SERVICE_INDISPONIVEL e compensação. 409 ROSTO_DE_OUTRO_ALUNO com outroAlunoId quando o rosto já está em outro aluno (REQ-16). Antes de cadastrar, apaga na hora os vetores de alunos excluídos ou revogados que esperam o job; face-service fora nessa hora: 503 FACE_SERVICE_INDISPONIVEL."
           }
         },
         {

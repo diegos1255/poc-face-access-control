@@ -58,6 +58,8 @@ Um `.env` criado antes da F9 tem `BIOMETRIA_BANCO=sqlite`: o modo `api` recusa e
 
 Se a access-api cair, a catraca mostra "NEGADO — sistema indisponível" (falha fechada).
 
+**Um rosto em um cadastro só.** Ao cadastrar um rosto que a catraca já reconhece como outro aluno, o painel recusa com "Este rosto já está cadastrado para outro aluno." e um link "Ver o aluno com este rosto" (com o selo "Excluído", se for o caso). Se o aviso disser "Este rosto está num cadastro que não existe mais", o vetor ficou de um teste feito direto no face-service: na coleção `face-service/postman/`, rode "Limpar o aluno de teste" trocando o `alunoId` pelo id que aparece como `outro_aluno_id=` no terminal do face-service.
+
 ## 4. Parar
 
 ```bash

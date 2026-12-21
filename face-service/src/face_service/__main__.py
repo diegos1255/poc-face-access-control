@@ -16,9 +16,11 @@ import time
 from datetime import datetime
 
 import cv2
+import psycopg
 import uvicorn
 
 from face_service import qualidade
+from face_service.access_api import ClienteAccessApi, Passagens
 from face_service.api import ServicoDeRostos, criar_app
 from face_service.cadastro import (
     Amostragem,
@@ -43,6 +45,7 @@ from face_service.repositorio import (
     RepositorioDeVetores,
     VetoresIlegiveis,
 )
+from face_service.repositorio_postgres import RepositorioPostgres
 from face_service.vivacidade import AvaliadorDeVivacidade, SequenciaDeVivacidade
 
 JANELA_CATRACA = "Catraca"
@@ -79,10 +82,19 @@ def abrir_api(config: Config) -> int:
     if not config.service_token or config.service_token == "troque":
         print("SERVICE_TOKEN ausente no .env: rode scripts/gerar_env.py ou defina um token.", file=sys.stderr)
         return 1
+    if config.biometria_banco != "postgres":
+        print("No modo api os vetores ficam no PostgreSQL (F9): troque para BIOMETRIA_BANCO=postgres no .env "
+              "e confira BIOMETRIA_DB_PASSWORD. O SQLite fica só para catraca, cadastrar e as medições.",
+              file=sys.stderr)
+        return 1
     try:
-        repositorio = RepositorioDeVetores(BANCO_PADRAO, CifradorDeVetor(chave_de_base64(config.biometria_chave)))
+        repositorio = abrir_repositorio(config)
     except (ChaveInvalida, sqlite3.Error) as erro:
         print(erro, file=sys.stderr)
+        return 1
+    except psycopg.Error as erro:
+        print(f"PostgreSQL indisponível ({type(erro).__name__}): confira o docker compose e BIOMETRIA_DB_PASSWORD.",
+              file=sys.stderr)
         return 1
     try:
         reconhecedor = Reconhecedor(limiar=config.limiar_semelhanca)
@@ -98,8 +110,10 @@ def abrir_api(config: Config) -> int:
             limiar_vivacidade=config.limiar_vivacidade,
         )
         apelidos = repositorio.apelidos()
-        catraca = _montar_catraca(config, camera, reconhecedor, apelidos, painel=servico.painel)
-    except (VetoresIlegiveis, FileNotFoundError, ModeloCorrompido, sqlite3.Error) as erro:
+        # F9: a decisão vem da access-api (falha fechada, anti-repetição por evento)
+        passagens = Passagens(ClienteAccessApi(config.access_api_url, config.service_token))
+        catraca = _montar_catraca(config, camera, reconhecedor, apelidos, painel=servico.painel, passagens=passagens)
+    except (VetoresIlegiveis, FileNotFoundError, ModeloCorrompido, sqlite3.Error, psycopg.Error) as erro:
         print(erro, file=sys.stderr)
         repositorio.fechar()
         return 1
@@ -113,7 +127,8 @@ def abrir_api(config: Config) -> int:
         if not _esperar_api(servidor, thread):
             print(f"A API não subiu em {HOST_API}:{PORTA_API}: a porta está em uso?", file=sys.stderr)
             return 1
-        _resumo(config, len(apelidos), reconhecedor.quantidade)
+        print(f"{reconhecedor.quantidade} vetor(es) no {config.biometria_banco}, limiar {config.limiar_semelhanca}; "
+              f"decisão pela access-api em {config.access_api_url}.")
         print(f"API em http://{HOST_API}:{PORTA_API} (q na janela encerra a API e a catraca).")
         camera.iniciar()
         try:
@@ -141,11 +156,18 @@ def _montar_catraca(
     reconhecedor: Reconhecedor,
     apelidos: dict[str, str],
     painel: PainelDoCadastro | None = None,
+    passagens: Passagens | None = None,
 ) -> Catraca:
     decisor = DecisorLocal(Vetorizador(), reconhecedor, apelidos)
     sequencia = SequenciaDeVivacidade(config.limiar_vivacidade, config.quadros_reais)
     return Catraca(camera, DetectorDeRosto(), decisor=decisor, vivacidade=AvaliadorDeVivacidade(),
-                   sequencia=sequencia, painel=painel)
+                   sequencia=sequencia, painel=painel, passagens=passagens)
+
+
+def abrir_repositorio(config: Config) -> RepositorioPostgres:
+    """Modo api (F9 em diante): vetores no PostgreSQL, esquema biometria (D-8)."""
+    cifrador = CifradorDeVetor(chave_de_base64(config.biometria_chave))
+    return RepositorioPostgres(config.biometria_db_url, config.biometria_db_password, cifrador)
 
 
 def _resumo(config: Config, pessoas: int, vetores: int) -> None:

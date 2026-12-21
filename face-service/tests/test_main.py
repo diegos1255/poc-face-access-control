@@ -97,3 +97,27 @@ def test_api_sem_token_de_servico_termina_antes_de_abrir_a_camera(monkeypatch, c
 
     assert main(["api"]) == 1
     assert "SERVICE_TOKEN" in capsys.readouterr().err
+
+
+def test_api_com_sqlite_no_env_termina_explicando_a_troca(monkeypatch, capsys):
+    monkeypatch.setenv("BIOMETRIA_CHAVE", base64.b64encode(os.urandom(32)).decode())
+    monkeypatch.setenv("SERVICE_TOKEN", "token-de-teste")
+    monkeypatch.setenv("BIOMETRIA_BANCO", "sqlite")
+    monkeypatch.setattr("face_service.__main__.Camera", lambda **_: pytest.fail("abriu a câmera"))
+    monkeypatch.setattr("face_service.__main__.RepositorioPostgres", lambda *_: pytest.fail("abriu o banco"))
+
+    assert main(["api"]) == 1
+    assert "BIOMETRIA_BANCO=postgres" in capsys.readouterr().err
+
+
+def test_api_abre_o_postgres_com_a_url_e_a_senha_do_env(monkeypatch):
+    from face_service.__main__ import abrir_repositorio
+    from face_service.config import Config
+
+    abertos = []
+    monkeypatch.setattr("face_service.__main__.RepositorioPostgres",
+                        lambda url, senha, _cifrador: abertos.append((url, senha)) or "postgres")
+    chave = base64.b64encode(os.urandom(32)).decode()
+
+    assert abrir_repositorio(Config.de_ambiente({"BIOMETRIA_CHAVE": chave, "BIOMETRIA_DB_PASSWORD": "s"})) == "postgres"
+    assert abertos == [("postgresql://biometria_app@127.0.0.1:5450/academia", "s")]

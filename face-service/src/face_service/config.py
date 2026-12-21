@@ -40,6 +40,16 @@ def _fracao(ambiente: Mapping[str, str], nome: str, padrao: float) -> float:
     return numero
 
 
+BANCOS = ("sqlite", "postgres")
+
+
+def _banco(ambiente: Mapping[str, str]) -> str:
+    valor = (ambiente.get("BIOMETRIA_BANCO") or "postgres").strip().lower()
+    if valor not in BANCOS:
+        raise ValueError(f"BIOMETRIA_BANCO precisa ser sqlite ou postgres (veio {valor!r})")
+    return valor
+
+
 @dataclass(frozen=True)
 class Config:
     camera_indice: int
@@ -48,6 +58,10 @@ class Config:
     limiar_vivacidade: float = 0.80
     quadros_reais: int = 3
     service_token: str | None = None  # cabeçalho X-Service-Token da API (F6)
+    biometria_banco: str = "postgres"  # sqlite só para as pessoas de teste e a medição (F3 a F5, D-8)
+    biometria_db_url: str = "postgresql://biometria_app@127.0.0.1:5450/academia"
+    biometria_db_password: str | None = None
+    access_api_url: str = "http://127.0.0.1:8180"
 
     @classmethod
     def de_ambiente(cls, ambiente: Mapping[str, str]) -> "Config":
@@ -58,6 +72,10 @@ class Config:
             limiar_vivacidade=_fracao(ambiente, "LIMIAR_VIVACIDADE", 0.80),
             quadros_reais=_inteiro_positivo(ambiente, "QUADROS_REAIS", 3),
             service_token=ambiente.get("SERVICE_TOKEN"),
+            biometria_banco=_banco(ambiente),
+            biometria_db_url=ambiente.get("BIOMETRIA_DB_URL") or cls.biometria_db_url,
+            biometria_db_password=ambiente.get("BIOMETRIA_DB_PASSWORD"),
+            access_api_url=ambiente.get("ACCESS_API_URL") or cls.access_api_url,
         )
 
     @classmethod

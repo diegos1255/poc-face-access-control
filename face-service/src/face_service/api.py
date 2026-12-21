@@ -17,6 +17,7 @@ from typing import Protocol
 
 import cv2
 import numpy as np
+import psycopg
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
@@ -309,6 +310,12 @@ def criar_app(servico: ServicoDeRostos, token: str) -> FastAPI:
         log.warning("banco de vetores ocupado ou inacessível")
         return _erro(503, "BANCO_OCUPADO", "banco de vetores ocupado: feche outros programas que usam o "
                                            "biometria.db e tente de novo; nada foi gravado")
+
+    @app.exception_handler(psycopg.OperationalError)
+    async def postgres_fora(_request: Request, _erro_: psycopg.OperationalError) -> JSONResponse:
+        log.warning("banco de vetores (PostgreSQL) inacessível")
+        return _erro(503, "BANCO_INDISPONIVEL", "banco de vetores fora do ar: confira o docker compose; "
+                                                "nada foi gravado")
 
     @app.exception_handler(Exception)
     async def inesperado(_request: Request, erro: Exception) -> JSONResponse:

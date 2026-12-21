@@ -1,4 +1,4 @@
-"""Janela "Catraca" (CMP-07). Até a F8 a decisão é local: identificou = LIBERADO, senão NEGADO."""
+"""Janela "Catraca" (CMP-07). Sem `passagens`, a decisão é local (F4 a F8); com ela, vem da access-api (F9)."""
 
 import logging
 import time
@@ -6,7 +6,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import cv2
 import numpy as np
@@ -37,6 +37,9 @@ VERDE_TEXTO = (60, 200, 60)
 ALTURA_FAIXA_CADASTRO = 90
 
 log = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from face_service.access_api import Passagens
 
 
 class FonteDeQuadros(Protocol):
@@ -121,9 +124,11 @@ class Catraca:
         sequencia: SequenciaDeVivacidade | None = None,
         relogio: Callable[[], float] = time.monotonic,
         painel: PainelDoCadastro | None = None,
+        passagens: "Passagens | None" = None,
     ):
         self._camera = camera
         self._painel = painel
+        self._passagens = passagens
         self._detector = detector
         self._decisor = decisor
         self._vivacidade = vivacidade
@@ -186,6 +191,9 @@ class Catraca:
             self._mostrar(replace(self._decisor.decidir(quadro, rosto), vivacidade=vivacidade))
 
     def _mostrar(self, decisao: Decisao) -> None:
+        if self._passagens is not None:  # F9: quem decide é a access-api; o reconhecimento só informa
+            resposta = self._passagens.registrar(decisao)
+            decisao = replace(decisao, resultado=resposta.resultado, texto=resposta.texto, motivo=resposta.motivo)
         fim = self._relogio()
         # tempo_ms: desde o 1º quadro da tentativa (inclui esperar os quadros reais seguidos);
         # tempo_quadro_ms: só o quadro que decidiu (detecção, vivacidade e 1:N)

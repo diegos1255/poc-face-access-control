@@ -47,3 +47,24 @@ def test_quadros_reais_precisa_ser_pelo_menos_1():
 def test_le_o_token_de_servico_do_ambiente():
     assert Config.de_ambiente({"SERVICE_TOKEN": "abc"}).service_token == "abc"
     assert Config.de_ambiente({}).service_token is None
+
+
+def test_banco_dos_vetores_padrao_e_o_postgres_da_f9():
+    config = Config.de_ambiente({})
+    assert config.biometria_banco == "postgres"
+    assert config.biometria_db_url == "postgresql://biometria_app@127.0.0.1:5450/academia"
+    assert config.access_api_url == "http://127.0.0.1:8180"
+
+
+def test_le_banco_url_senha_e_access_api_do_ambiente():
+    config = Config.de_ambiente({"BIOMETRIA_BANCO": "SQLite", "BIOMETRIA_DB_URL": "postgresql://x@h:1/db",
+                                 "BIOMETRIA_DB_PASSWORD": "s", "ACCESS_API_URL": "http://h:9"})
+    assert config.biometria_banco == "sqlite"
+    assert config.biometria_db_url == "postgresql://x@h:1/db"
+    assert config.biometria_db_password == "s"
+    assert config.access_api_url == "http://h:9"
+
+
+def test_banco_desconhecido_e_recusado():
+    with pytest.raises(ValueError, match="BIOMETRIA_BANCO precisa ser sqlite ou postgres"):
+        Config.de_ambiente({"BIOMETRIA_BANCO": "mysql"})

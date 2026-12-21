@@ -14,10 +14,12 @@ import br.com.academia.accessapi.dto.LoginRequest;
 import br.com.academia.accessapi.dto.PrimeiroAcessoRequest;
 import br.com.academia.accessapi.dto.UsuarioResposta;
 import br.com.academia.accessapi.security.JwtService;
+import br.com.academia.accessapi.security.SemMenu;
 import br.com.academia.accessapi.security.UsuarioAtual;
 import br.com.academia.accessapi.service.AuthService;
 import jakarta.validation.Valid;
 
+@SemMenu("login, primeiro acesso, estado e logout: antes de haver perfil")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {

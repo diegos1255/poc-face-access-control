@@ -2,11 +2,11 @@ package br.com.academia.accessapi.model;
 
 import org.hibernate.annotations.DynamicUpdate;
 
-import br.com.academia.accessapi.model.enums.Papel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,9 +29,10 @@ public class UsuarioPainel extends EntidadeBase {
     @Column(name = "senha_hash", nullable = false, length = 100)
     private String senhaHash;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
-    private Papel papel;
+    /** REQ-17: os menus do perfil decidem o que o usuário vê e pode chamar. */
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "perfil_id", nullable = false)
+    private Perfil perfil;
 
     @Column(nullable = false)
     private boolean ativo = true;
@@ -45,6 +46,6 @@ public class UsuarioPainel extends EntidadeBase {
 
     @Override
     public String toString() {
-        return "UsuarioPainel[id=" + getId() + ", papel=" + papel + "]"; // PJ-04
+        return "UsuarioPainel[id=" + getId() + "]"; // PJ-04
     }
 }

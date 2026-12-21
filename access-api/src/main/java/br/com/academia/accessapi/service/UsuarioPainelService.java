@@ -16,8 +16,9 @@ import br.com.academia.accessapi.dto.UsuarioPainelResposta;
 import br.com.academia.accessapi.exception.ApiException;
 import br.com.academia.accessapi.mapper.UsuarioMapper;
 import br.com.academia.accessapi.model.UsuarioPainel;
-import br.com.academia.accessapi.model.enums.Papel;
+import br.com.academia.accessapi.repository.PerfilRepository;
 import br.com.academia.accessapi.repository.UsuarioPainelRepository;
+import br.com.academia.accessapi.security.CodigosDeMenu;
 import br.com.academia.accessapi.security.UsuarioAtual;
 
 @Service
@@ -27,9 +28,11 @@ public class UsuarioPainelService {
     private final PasswordEncoder senhas;
     private final UsuarioMapper mapper;
     private final UsuarioAtual usuarioAtual;
+    private final PerfilRepository perfis;
 
     public UsuarioPainelService(UsuarioPainelRepository usuarios, PasswordEncoder senhas, UsuarioMapper mapper,
-            UsuarioAtual usuarioAtual) {
+            UsuarioAtual usuarioAtual, PerfilRepository perfis) {
+        this.perfis = perfis;
         this.usuarios = usuarios;
         this.senhas = senhas;
         this.mapper = mapper;
@@ -51,7 +54,8 @@ public class UsuarioPainelService {
         usuario.setNome(pedido.nome());
         usuario.setEmail(email);
         usuario.setSenhaHash(senhas.encode(pedido.senha()));
-        usuario.setPapel(pedido.papel());
+        usuario.setPerfil(perfis.findById(pedido.perfilId()).orElseThrow(() ->
+            new ApiException(HttpStatus.BAD_REQUEST, "PERFIL_INEXISTENTE", "perfil não encontrado")));
         try {
             return mapper.paraPainel(usuarios.saveAndFlush(usuario));
         } catch (DataIntegrityViolationException e) {
@@ -59,19 +63,19 @@ public class UsuarioPainelService {
         }
     }
 
-    /** Desativar encerra as sessões abertas do usuário; um ADMIN não desativa a si mesmo. */
+    /** Desativar encerra as sessões abertas do usuário; ninguém desativa a si mesmo. */
     @Transactional
     public UsuarioPainelResposta alterarAtivo(UUID id, boolean ativo) {
         if (!ativo && id.equals(usuarioAtual.obter().id())) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "NAO_PODE_DESATIVAR_A_SI",
                 "você não pode desativar o seu próprio usuário");
         }
-        usuarios.travarParaPrimeiroAcesso(); // serializa desativações: dois ADMIN não se desativam ao mesmo tempo
+        usuarios.travarUsuariosDoPainel(); // serializa desativações: sempre sobra um ativo com o menu Usuários
         var usuario = usuarios.findById(id).orElseThrow(() -> ApiException.naoEncontrado("usuário não encontrado"));
-        if (!ativo && usuario.getPapel() == Papel.ADMIN
-                && usuarios.countByPapelAndAtivoTrueAndIdNot(Papel.ADMIN, id) == 0) {
+        if (!ativo && perfis.temMenu(usuario.getPerfil().getId(), CodigosDeMenu.USUARIOS)
+                && usuarios.contarAtivosComMenuExceto(CodigosDeMenu.USUARIOS, id) == 0) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "ULTIMO_ADMIN",
-                "o painel precisa de pelo menos um ADMIN ativo");
+                "O painel precisa de pelo menos um usuário ativo com o menu Usuários.");
         }
         if (usuario.isAtivo() && !ativo) {
             usuario.encerrarSessoes();

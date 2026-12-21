@@ -17,7 +17,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
-/** JWT da sessão do painel no cookie ACAD_SESSAO: id, papel e versão da sessão (CMP-09). */
+/** JWT da sessão do painel no cookie ACAD_SESSAO: id e versão da sessão (CMP-09); o perfil vem do banco (REQ-17). */
 @Component
 public class JwtService {
 
@@ -46,11 +46,10 @@ public class JwtService {
         return Keys.hmacShaKeyFor(bytes);
     }
 
-    public String gerar(UUID usuarioId, String papel, int sessaoVersao) {
+    public String gerar(UUID usuarioId, int sessaoVersao) {
         var agora = relogio.instant();
         return Jwts.builder()
             .subject(usuarioId.toString())
-            .claim("papel", papel)
             .claim("sv", sessaoVersao)
             .issuedAt(Date.from(agora))
             .expiration(Date.from(agora.plus(VALIDADE)))

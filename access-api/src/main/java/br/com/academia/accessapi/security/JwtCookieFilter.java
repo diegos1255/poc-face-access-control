@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.util.List;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.WebUtils;
@@ -41,10 +40,12 @@ public class JwtCookieFilter extends OncePerRequestFilter {
                 .flatMap(sessao -> usuarios.findById(sessao.usuarioId())
                     .filter(u -> u.isAtivo() && sessao.sessaoVersao() != null && u.getSessaoVersao() == sessao.sessaoVersao()))
                 .ifPresent(u -> {
-                    var logado = new UsuarioLogado(u.getId(), u.getNome(), u.getPapel());
-                    var autorizacoes = List.of(new SimpleGrantedAuthority("ROLE_" + u.getPapel().name()));
+                    var perfil = u.getPerfil();
+                    var logado = new UsuarioLogado(u.getId(), u.getNome(), perfil.getId(), perfil.getCodigo(),
+                        perfil.getNome());
+                    // sem autoridades: quem decide o que pode é o MenuInterceptor, pelo banco (REQ-17)
                     SecurityContextHolder.getContext()
-                        .setAuthentication(new UsernamePasswordAuthenticationToken(logado, null, autorizacoes));
+                        .setAuthentication(new UsernamePasswordAuthenticationToken(logado, null, List.of()));
                 });
         }
         cadeia.doFilter(pedido, resposta);

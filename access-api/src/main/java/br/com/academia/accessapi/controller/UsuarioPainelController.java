@@ -16,10 +16,13 @@ import org.springframework.web.bind.annotation.RestController;
 import br.com.academia.accessapi.dto.AlterarUsuarioRequest;
 import br.com.academia.accessapi.dto.NovoUsuarioRequest;
 import br.com.academia.accessapi.dto.UsuarioPainelResposta;
+import br.com.academia.accessapi.security.CodigosDeMenu;
+import br.com.academia.accessapi.security.Menu;
 import br.com.academia.accessapi.service.UsuarioPainelService;
 import jakarta.validation.Valid;
 
-/** Só ADMIN (SecurityConfig). */
+/** Só com o menu USUARIOS no perfil (REQ-17). */
+@Menu(CodigosDeMenu.USUARIOS)
 @RestController
 @RequestMapping("/api/usuarios")
 public class UsuarioPainelController {

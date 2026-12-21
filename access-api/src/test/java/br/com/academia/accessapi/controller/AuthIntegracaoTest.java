@@ -53,11 +53,12 @@ class AuthIntegracaoTest extends IntegracaoBase {
         Resposta criado = navegador.post("/api/auth/primeiro-acesso", DIEGO);
 
         assertThat(criado.status()).isEqualTo(201);
-        assertThat(criado.corpo().get("papel").asString()).isEqualTo("ADMIN");
-        var linha = jdbc.queryForMap("SELECT email, senha_hash, papel FROM usuario_painel");
+        assertThat(criado.corpo().get("perfil").get("codigo").asString()).isEqualTo("ADMIN");
+        var linha = jdbc.queryForMap("SELECT u.email, u.senha_hash, p.codigo AS perfil FROM usuario_painel u "
+            + "JOIN perfil p ON p.id = u.perfil_id");
         assertThat(linha.get("email")).isEqualTo("diego@academia.local");
         assertThat((String) linha.get("senha_hash")).startsWith("$2");
-        assertThat(linha.get("papel")).isEqualTo("ADMIN");
+        assertThat(linha.get("perfil")).isEqualTo("ADMIN");
         assertThat(navegador.get("/api/auth/estado").corpo().get("primeiroAcesso").asBoolean()).isFalse();
     }
 
@@ -209,7 +210,7 @@ class AuthIntegracaoTest extends IntegracaoBase {
     void doisAdminsSeDesativandoAoMesmoTempoSobraUmAtivo() throws Exception {
         var a = adminLogado();
         String idB = a.post("/api/usuarios", Map.of("nome", "Outro Admin", "email", "b@academia.local",
-            "senha", "Senha12345", "papel", "ADMIN")).corpo().get("id").asString();
+            "senha", "Senha12345", "perfilId", Perfis.id(a, "ADMIN"))).corpo().get("id").asString();
         String idA = a.get("/api/auth/estado").corpo().get("usuario").get("id").asString();
         var b = logadoComo("b@academia.local", "Senha12345");
         var largada = new CountDownLatch(1);
@@ -221,7 +222,7 @@ class AuthIntegracaoTest extends IntegracaoBase {
         executor.shutdown();
 
         assertThat(status).contains(200);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM usuario_painel WHERE ativo AND papel = 'ADMIN'",
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM usuario_painel u JOIN perfil p ON p.id = u.perfil_id WHERE u.ativo AND p.codigo = 'ADMIN'",
             Integer.class)).isEqualTo(1);
     }
 
@@ -275,12 +276,12 @@ class AuthIntegracaoTest extends IntegracaoBase {
     void recepcaoNaoCriaUsuarioEAdminCria() {
         var admin = adminLogado();
         Resposta criado = admin.post("/api/usuarios", Map.of("nome", "Ana Recepção", "email", "ana@academia.local",
-            "senha", "Recepcao123", "papel", "RECEPCAO"));
+            "senha", "Recepcao123", "perfilId", Perfis.id(admin, "RECEPCAO")));
         assertThat(criado.status()).isEqualTo(201);
         var recepcao = logadoComo("ana@academia.local", "Recepcao123");
 
         Resposta negado = recepcao.post("/api/usuarios", Map.of("nome", "Outra Pessoa", "email", "outra@academia.local",
-            "senha", "Recepcao123", "papel", "RECEPCAO"));
+            "senha", "Recepcao123", "perfilId", Perfis.id(admin, "RECEPCAO")));
 
         assertThat(negado.status()).isEqualTo(403);
         assertThat(negado.corpo().get("code").asString()).isEqualTo("SEM_PERMISSAO");
@@ -291,7 +292,7 @@ class AuthIntegracaoTest extends IntegracaoBase {
     void usuarioDesativadoComSessaoAbertaRecebe401NoProximoPedido() {
         var admin = adminLogado();
         String id = admin.post("/api/usuarios", Map.of("nome", "Ana Recepção", "email", "ana@academia.local",
-            "senha", "Recepcao123", "papel", "RECEPCAO")).corpo().get("id").asString();
+            "senha", "Recepcao123", "perfilId", Perfis.id(admin, "RECEPCAO"))).corpo().get("id").asString();
         var recepcao = logadoComo("ana@academia.local", "Recepcao123");
         assertThat(recepcao.get("/api/alunos").status()).isEqualTo(200);
 
@@ -318,7 +319,7 @@ class AuthIntegracaoTest extends IntegracaoBase {
         var admin = adminLogado();
 
         Resposta repetido = admin.post("/api/usuarios", Map.of("nome", "Outro Diego", "email", "DIEGO@academia.local",
-            "senha", "Senha12345", "papel", "RECEPCAO"));
+            "senha", "Senha12345", "perfilId", Perfis.id(admin, "RECEPCAO")));
 
         assertThat(repetido.status()).isEqualTo(409);
         assertThat(repetido.corpo().get("code").asString()).isEqualTo("EMAIL_JA_CADASTRADO");
@@ -331,14 +332,14 @@ class AuthIntegracaoTest extends IntegracaoBase {
 
         for (String senha : List.of("curta1", "somenteletras", acentuada)) {
             Resposta resposta = admin.post("/api/usuarios", Map.of("nome", "Pessoa Teste", "email",
-                "p" + senha.length() + "@academia.local", "senha", senha, "papel", "RECEPCAO"));
+                "p" + senha.length() + "@academia.local", "senha", senha, "perfilId", Perfis.id(admin, "RECEPCAO")));
             assertThat(resposta.status()).as(senha).isEqualTo(400);
         }
         Resposta longa = abrirPainel().post("/api/auth/primeiro-acesso",
             Map.of("nome", "Pessoa", "email", "x@academia.local", "senha", acentuada));
         assertThat(longa.status()).isEqualTo(400);
         Resposta criada = admin.post("/api/usuarios", Map.of("nome", "Pessoa Teste", "email", "q@academia.local",
-            "senha", acentuada, "papel", "RECEPCAO"));
+            "senha", acentuada, "perfilId", Perfis.id(admin, "RECEPCAO")));
         assertThat(criada.corpo().get("fieldErrors").get(0).get("message").asString())
             .isEqualTo("senha acima de 72 bytes");
     }

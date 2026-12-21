@@ -24,7 +24,7 @@ final class PreparoDeAluno {
             "senha", "Senha12345"));
         admin.post("/api/auth/login", Map.of("email", "diego@academia.local", "senha", "Senha12345"));
         admin.post("/api/usuarios", Map.of("nome", "Ana Recepção", "email", "ana@academia.local",
-            "senha", "Recepcao123", "papel", "RECEPCAO"));
+            "senha", "Recepcao123", "perfilId", Perfis.id(admin, "RECEPCAO")));
         var recepcao = novo.get();
         recepcao.get("/api/auth/estado");
         recepcao.post("/api/auth/login", Map.of("email", "ana@academia.local", "senha", "Recepcao123"));

@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -17,7 +19,8 @@ import br.com.academia.accessapi.dto.UsuarioResposta;
 import br.com.academia.accessapi.exception.ApiException;
 import br.com.academia.accessapi.mapper.UsuarioMapper;
 import br.com.academia.accessapi.model.UsuarioPainel;
-import br.com.academia.accessapi.model.enums.Papel;
+import br.com.academia.accessapi.model.Perfil;
+import br.com.academia.accessapi.repository.PerfilRepository;
 import br.com.academia.accessapi.repository.UsuarioPainelRepository;
 import br.com.academia.accessapi.security.JwtService;
 import br.com.academia.accessapi.security.UsuarioLogado;
@@ -34,7 +37,10 @@ public class AuthService {
         }
     }
 
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
     private final UsuarioPainelRepository usuarios;
+    private final PerfilRepository perfis;
     private final PasswordEncoder senhas;
     private final LimiteTentativasService limite;
     private final JwtService jwt;
@@ -43,8 +49,9 @@ public class AuthService {
     private final String hashFicticio;
 
     public AuthService(UsuarioPainelRepository usuarios, PasswordEncoder senhas, LimiteTentativasService limite,
-            JwtService jwt, UsuarioMapper mapper) {
+            JwtService jwt, UsuarioMapper mapper, PerfilRepository perfis) {
         this.usuarios = usuarios;
+        this.perfis = perfis;
         this.senhas = senhas;
         this.limite = limite;
         this.jwt = jwt;
@@ -60,15 +67,20 @@ public class AuthService {
     /** Só sem nenhum usuário; depois disso a rota "não existe" (404), inclusive com dois pedidos ao mesmo tempo. */
     @Transactional
     public UsuarioResposta primeiroAcesso(PrimeiroAcessoRequest pedido) {
-        usuarios.travarParaPrimeiroAcesso();
+        usuarios.travarUsuariosDoPainel();
         if (usuarios.count() > 0) {
             throw ApiException.naoEncontrado("rota inexistente");
         }
+        Perfil perfilAdmin = perfis.findByCodigo(Perfil.ADMIN).orElseThrow(() -> {
+            log.error("perfil ADMIN ausente no banco; o primeiro acesso não pode criar o administrador");
+            return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PERFIL_ADMIN_AUSENTE",
+                "Perfil ADMIN não encontrado; confira a migração.");
+        });
         var admin = new UsuarioPainel();
         admin.setNome(pedido.nome());
         admin.setEmail(pedido.email().toLowerCase(Locale.ROOT));
         admin.setSenhaHash(senhas.encode(pedido.senha()));
-        admin.setPapel(Papel.ADMIN);
+        admin.setPerfil(perfilAdmin);
         return mapper.paraResposta(usuarios.save(admin));
     }
 
@@ -97,7 +109,7 @@ public class AuthService {
         }
         limite.registrar(email, true);
         var u = usuario.get();
-        return new Login(mapper.paraResposta(u), jwt.gerar(u.getId(), u.getPapel().name(), u.getSessaoVersao()));
+        return new Login(mapper.paraResposta(u), jwt.gerar(u.getId(), u.getSessaoVersao()));
     }
 
     /** Soma 1 na versão da sessão: o JWT antigo deixa de valer na hora. */

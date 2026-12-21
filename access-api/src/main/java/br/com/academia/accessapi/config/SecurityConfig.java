@@ -51,7 +51,6 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/auth/estado").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/primeiro-acesso", "/api/auth/login", "/api/auth/logout").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/acessos").hasRole(ServiceTokenFilter.PAPEL)
-                .requestMatchers("/api/usuarios/**", "/api/usuarios").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .exceptionHandling(excecoes -> excecoes
                 .authenticationEntryPoint((pedido, resposta, e) ->

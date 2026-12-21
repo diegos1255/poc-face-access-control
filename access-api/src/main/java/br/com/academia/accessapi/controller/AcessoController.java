@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RestController;
 import br.com.academia.accessapi.dto.AcessoItem;
 import br.com.academia.accessapi.dto.AcessoRequest;
 import br.com.academia.accessapi.dto.AcessoResposta;
+import br.com.academia.accessapi.security.CodigosDeMenu;
+import br.com.academia.accessapi.security.Menu;
+import br.com.academia.accessapi.security.SemMenu;
 import br.com.academia.accessapi.service.AcessoService;
 import jakarta.validation.Valid;
 
@@ -30,11 +33,13 @@ public class AcessoController {
 
     /** Só o face-service, com X-Service-Token (ServiceTokenFilter). */
     @PostMapping
+    @SemMenu("chamado pelo face-service com X-Service-Token, sem usuário do painel")
     public AcessoResposta registrar(@Valid @RequestBody AcessoRequest pedido) {
         return acessos.registrar(pedido);
     }
 
     @GetMapping
+    @Menu(CodigosDeMenu.ACESSOS)
     public List<AcessoItem> listar(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
             @RequestParam(required = false) UUID alunoId) {
         return acessos.listar(data, alunoId);

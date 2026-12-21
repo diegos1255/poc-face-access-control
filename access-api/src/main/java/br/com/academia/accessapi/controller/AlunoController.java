@@ -28,11 +28,14 @@ import br.com.academia.accessapi.dto.NovoAlunoRequest;
 import br.com.academia.accessapi.dto.PaginaResposta;
 import br.com.academia.accessapi.dto.SituacaoRequest;
 import br.com.academia.accessapi.model.enums.SituacaoAluno;
+import br.com.academia.accessapi.security.CodigosDeMenu;
+import br.com.academia.accessapi.security.Menu;
 import br.com.academia.accessapi.service.AlunoService;
 import br.com.academia.accessapi.service.BiometriaService;
 import br.com.academia.accessapi.service.ExclusaoService;
 import jakarta.validation.Valid;
 
+@Menu(CodigosDeMenu.ALUNOS)
 @RestController
 @RequestMapping("/api/alunos")
 public class AlunoController {

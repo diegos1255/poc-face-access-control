@@ -73,6 +73,19 @@ class Reconhecedor:
         aluno_id = ids[melhor] if semelhanca >= self._limiar - TOLERANCIA else None
         return Identificacao(aluno_id, semelhanca)
 
+    def rosto_de_outro(self, amostras: Sequence[np.ndarray], aluno_id: str) -> Identificacao | None:
+        """REQ-16: a maior semelhança de qualquer amostra com qualquer vetor de OUTRO id, se chegar ao limiar."""
+        ids, matriz = self._dados
+        outros = [i for i, dono in enumerate(ids) if dono != aluno_id]
+        if not outros or not amostras:
+            return None
+        semelhancas = matriz[outros] @ np.stack([a.astype(np.float32) for a in amostras]).T
+        linha, _ = np.unravel_index(int(np.argmax(semelhancas)), semelhancas.shape)
+        semelhanca = float(semelhancas.max())
+        if semelhanca < self._limiar - TOLERANCIA:
+            return None
+        return Identificacao(ids[outros[int(linha)]], semelhanca)
+
     @property
     def quantidade(self) -> int:
         return len(self._dados[0])

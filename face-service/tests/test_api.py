@@ -179,6 +179,47 @@ def test_cadastro_repetido_sem_substituir_responde_409_e_com_substituir_troca(mo
     assert identificar(cliente).json()["alunoId"] == ALUNO
 
 
+def test_rosto_de_outro_aluno_responde_409_com_o_outro_id_e_nao_grava(montar, caplog):
+    import logging
+
+    cliente, _, repositorio = montar(vetorizar=VetorizadorFixo(semente=1))
+    assert cliente.post(f"/rostos/{OUTRO}/cadastro", headers=CABECALHO).status_code == 201
+
+    with caplog.at_level(logging.INFO, logger="face_service.api"):
+        resposta = cliente.post(f"/rostos/{ALUNO}/cadastro", headers=CABECALHO)
+
+    corpo = conferir_erro(resposta, 409, "ROSTO_DE_OUTRO_ALUNO")
+    assert corpo["message"] == "Este rosto já está cadastrado para outro aluno."
+    assert corpo["outroAlunoId"] == OUTRO
+    assert repositorio.tem(ALUNO) is False
+    assert f"aluno_id={ALUNO}" in caplog.text
+    assert f"outro_aluno_id={OUTRO}" in caplog.text
+    assert "ROSTO_DE_OUTRO_ALUNO" in caplog.text
+
+
+def test_substituir_com_rosto_de_outro_aluno_mantem_os_vetores_antigos(montar):
+    vetorizar = VetorizadorFixo(semente=1)
+    cliente, _, repositorio = montar(vetorizar=vetorizar)
+    assert cliente.post(f"/rostos/{OUTRO}/cadastro", headers=CABECALHO).status_code == 201
+    vetorizar.semente = 2
+    assert cliente.post(f"/rostos/{ALUNO}/cadastro", headers=CABECALHO).status_code == 201
+    vetorizar.semente = 1
+
+    resposta = cliente.post(f"/rostos/{ALUNO}/cadastro?substituir=true", headers=CABECALHO)
+
+    conferir_erro(resposta, 409, "ROSTO_DE_OUTRO_ALUNO")
+    assert sum(1 for aluno_id, _ in repositorio.carregar() if aluno_id == ALUNO) == 5
+    vetorizar.semente = 2
+    assert identificar(cliente).json()["alunoId"] == ALUNO  # os 5 vetores antigos continuam valendo
+
+
+def test_cadastrar_de_novo_o_proprio_rosto_com_substituir_grava(montar):
+    cliente, _, _ = montar(vetorizar=VetorizadorFixo(semente=1))
+    assert cliente.post(f"/rostos/{ALUNO}/cadastro", headers=CABECALHO).status_code == 201
+
+    assert cliente.post(f"/rostos/{ALUNO}/cadastro?substituir=true", headers=CABECALHO).status_code == 201
+
+
 def test_cadastro_com_camera_indisponivel_responde_503(montar):
     cliente, _, repositorio = montar(camera=CameraDeTeste(erro=CameraIndisponivel()))
 

@@ -165,3 +165,64 @@ def test_vetor_zerado_ou_invalido_e_descartado_na_carga():
     assert reconhecedor.quantidade == 1
     assert resultado.aluno_id == "a"
     assert resultado.semelhanca == pytest.approx(0.72, abs=1e-6)
+
+
+# ---- REQ-16: um rosto em um cadastro só ---------------------------------------------------------------
+
+A = "aaaaaaaa-0000-4000-8000-00000000000a"
+B = "bbbbbbbb-0000-4000-8000-00000000000b"
+
+
+def cosseno_com_e1(cosseno: float) -> np.ndarray:
+    """Vetor cujo cosseno com e1 é exatamente `cosseno`."""
+    vetor = np.zeros(128, dtype=np.float32)
+    vetor[0], vetor[1] = cosseno, np.sqrt(1 - cosseno**2)
+    return vetor
+
+
+E1 = cosseno_com_e1(1.0)
+LONGE = cosseno_com_e1(0.0)
+
+
+def test_amostra_no_limiar_com_outro_aluno_e_recusada():
+    reconhecedor = Reconhecedor(limiar=0.363)
+    reconhecedor.carregar([(A, E1)])
+
+    outro = reconhecedor.rosto_de_outro([LONGE, LONGE, cosseno_com_e1(0.363), LONGE, LONGE], B)
+
+    assert outro.aluno_id == A
+    assert outro.semelhanca == pytest.approx(0.363, abs=1e-6)
+
+
+def test_maior_semelhanca_logo_abaixo_do_limiar_grava():
+    reconhecedor = Reconhecedor(limiar=0.363)
+    reconhecedor.carregar([(A, E1)])
+
+    assert reconhecedor.rosto_de_outro([cosseno_com_e1(0.362)] * 5, B) is None
+
+
+def test_o_limiar_e_o_configurado_e_nao_um_numero_fixo():
+    reconhecedor = Reconhecedor(limiar=0.41)
+    reconhecedor.carregar([(A, E1)])
+
+    assert reconhecedor.rosto_de_outro([cosseno_com_e1(0.38)] * 5, B) is None
+
+
+def test_com_3_amostras_basta_uma_parecida_com_outro_aluno():
+    reconhecedor = Reconhecedor(limiar=0.363)
+    reconhecedor.carregar([(A, E1), (A, LONGE)])
+
+    outro = reconhecedor.rosto_de_outro([LONGE * -1, cosseno_com_e1(0.50), cosseno_com_e1(-0.2)], B)
+
+    assert outro.aluno_id == A
+
+
+def test_os_vetores_do_proprio_aluno_nao_contam():
+    reconhecedor = Reconhecedor(limiar=0.363)
+    reconhecedor.carregar([(B, E1)])
+
+    assert reconhecedor.rosto_de_outro([E1] * 5, B) is None
+
+
+def test_sem_vetores_no_banco_grava():
+    assert Reconhecedor(limiar=0.363).rosto_de_outro([E1] * 5, B) is None

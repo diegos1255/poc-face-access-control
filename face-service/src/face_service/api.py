@@ -43,9 +43,10 @@ log = logging.getLogger(__name__)
 
 
 class ErroDaApi(Exception):
-    def __init__(self, status: int, codigo: str, mensagem: str):
+    def __init__(self, status: int, codigo: str, mensagem: str, extras: dict | None = None):
         super().__init__(mensagem)
         self.status, self.codigo, self.mensagem = status, codigo, mensagem
+        self.extras = extras or {}
 
 
 class Camera(Protocol):
@@ -147,6 +148,12 @@ class ServicoDeRostos:
             with self._dados:
                 if cancelar.is_set():  # a exclusão chegou depois da última amostra
                     raise CadastroCancelado()
+                outro = self._reconhecedor.rosto_de_outro(vetores, aluno_id)
+                if outro is not None:  # REQ-16: nada do aluno foi apagado antes desta checagem
+                    log.warning("cadastro recusado code=ROSTO_DE_OUTRO_ALUNO aluno_id=%s outro_aluno_id=%s "
+                                "semelhanca=%.3f", aluno_id, outro.aluno_id, outro.semelhanca)
+                    raise ErroDaApi(409, "ROSTO_DE_OUTRO_ALUNO", "Este rosto já está cadastrado para outro aluno.",
+                                    {"outroAlunoId": outro.aluno_id})
                 self._repositorio.gravar(aluno_id, vetores, substituir=substituir)
                 self._reconhecedor.carregar(self._repositorio.carregar())
             log.info("cadastro aluno_id=%s amostras=%d", aluno_id, len(vetores))
@@ -217,7 +224,8 @@ def _tres_casas(valor: float | None) -> str:
     return "-" if valor is None else f"{valor:.3f}"
 
 
-def _erro(status: int, codigo: str, mensagem: str, campos: list[dict] | None = None) -> JSONResponse:
+def _erro(status: int, codigo: str, mensagem: str, campos: list[dict] | None = None,
+          extras: dict | None = None) -> JSONResponse:
     return JSONResponse(
         status_code=status,
         content={
@@ -226,6 +234,7 @@ def _erro(status: int, codigo: str, mensagem: str, campos: list[dict] | None = N
             "code": codigo,
             "message": mensagem,
             "fieldErrors": campos or [],
+            **(extras or {}),
         },
     )
 
@@ -287,7 +296,7 @@ def criar_app(servico: ServicoDeRostos, token: str) -> FastAPI:
 
     @app.exception_handler(ErroDaApi)
     async def erro_da_api(_request: Request, erro: ErroDaApi) -> JSONResponse:
-        return _erro(erro.status, erro.codigo, erro.mensagem)
+        return _erro(erro.status, erro.codigo, erro.mensagem, extras=erro.extras)
 
     @app.exception_handler(BiometriaJaCadastrada)
     async def ja_cadastrada(_request: Request, _erro_: BiometriaJaCadastrada) -> JSONResponse:

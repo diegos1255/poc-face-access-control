@@ -1,17 +1,21 @@
 import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { ModalDoRosto } from '../components/ModalDoRosto'
 import { BadgeBiometria, BadgeSituacao } from '../components/ui/BadgeSituacao'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { ConfirmModal } from '../components/ui/ConfirmModal'
+import { Modal } from '../components/ui/Modal'
 import { OlhinhoToggle } from '../components/ui/OlhinhoToggle'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Select } from '../components/ui/Select'
 import { useToast } from '../hooks/useContextos'
-import { alterarSituacao, cadastrarRosto, contatoDoAluno, detalharAluno } from '../services/alunos'
-import type { AlunoDetalhe, Contato, SituacaoAluno } from '../types/aluno'
+import {
+  alterarSituacao, cadastrarRosto, contatoDoAluno, detalharAluno, excluirAluno, registrarConsentimento,
+  revogarConsentimento, termoVigente,
+} from '../services/alunos'
+import type { AlunoDetalhe, Contato, SituacaoAluno, Termo } from '../types/aluno'
 import { extractApiError, RECONHECIMENTO_INDISPONIVEL } from '../utils/apiError'
 import { formatDate, mascararTelefone, TEXTO_DA_SITUACAO } from '../utils/format'
 
@@ -35,7 +39,7 @@ function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode 
   )
 }
 
-/** Detalhe do aluno (REQ-10): dados com o olhinho, situação e cadastro do rosto. */
+/** Detalhe do aluno (REQ-10 e REQ-13): dados com o olhinho, situação, rosto, consentimento e exclusão. */
 export default function DetalheAluno() {
   const { id = '' } = useParams()
   const { mostrar } = useToast()
@@ -47,6 +51,10 @@ export default function DetalheAluno() {
   const [cadastrando, setCadastrando] = useState(false)
   const [confirmarDeNovo, setConfirmarDeNovo] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [confirmar, setConfirmar] = useState<'excluir' | 'revogar' | null>(null)
+  const [termo, setTermo] = useState<Termo | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const navegar = useNavigate()
 
   const carregar = useCallback(() => detalharAluno(id).then(setAluno), [id])
 
@@ -113,6 +121,60 @@ export default function DetalheAluno() {
     await carregar().catch(() => mostrar('Não foi possível atualizar a tela; recarregue a página.'))
   }
 
+  async function excluir() {
+    if (enviando) return
+    setEnviando(true)
+    try {
+      const { pendente } = await excluirAluno(id)
+      mostrar(pendente ? 'Exclusão registrada; a biometria será apagada quando o serviço voltar' : 'Aluno excluído',
+        pendente ? 'info' : 'sucesso')
+      navegar('/alunos')
+    } catch (e) {
+      mostrar(extractApiError(e).mensagem)
+    } finally {
+      setEnviando(false)
+      setConfirmar(null)
+    }
+  }
+
+  async function revogar() {
+    if (enviando) return
+    setEnviando(true)
+    try {
+      await revogarConsentimento(id)
+      mostrar('Consentimento revogado; o rosto será apagado do reconhecimento', 'sucesso')
+    } catch (e) {
+      mostrar(extractApiError(e).mensagem)
+    } finally {
+      setEnviando(false)
+      setConfirmar(null)
+    }
+    await carregar().catch(() => mostrar('Não foi possível atualizar a tela; recarregue a página.'))
+  }
+
+  async function abrirNovoConsentimento() {
+    try {
+      setTermo(await termoVigente())
+    } catch (e) {
+      mostrar(extractApiError(e).mensagem)
+    }
+  }
+
+  async function registrarAceite() {
+    if (!termo) return
+    setEnviando(true)
+    try {
+      await registrarConsentimento(id, termo.versao)
+      mostrar('Consentimento registrado', 'sucesso')
+      setTermo(null)
+    } catch (e) {
+      mostrar(extractApiError(e).mensagem)
+    } finally {
+      setEnviando(false)
+    }
+    await carregar().catch(() => mostrar('Não foi possível atualizar a tela; recarregue a página.'))
+  }
+
   if (erro) {
     return (
       <div role="alert" className="rounded-2xl border border-zinc-100 bg-white p-6 shadow-sm">
@@ -152,6 +214,14 @@ export default function DetalheAluno() {
             </Dado>
           </dl>
           {!excluido && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {consentimento?.vigente
+                ? <Button variante="secundario" onClick={() => setConfirmar('revogar')}>Revogar consentimento</Button>
+                : <Button variante="secundario" onClick={() => void abrirNovoConsentimento()}>Registrar novo consentimento</Button>}
+              <Button variante="perigo" onClick={() => setConfirmar('excluir')}>Excluir aluno</Button>
+            </div>
+          )}
+          {!excluido && (
             <div className="mt-6 border-t border-zinc-100 pt-4">
               <Select rotulo="Mudar situação" value={aluno.situacao} disabled={mudandoSituacao}
                 opcoes={SITUACOES.map((s) => ({ valor: s, texto: TEXTO_DA_SITUACAO[s] }))}
@@ -180,6 +250,26 @@ export default function DetalheAluno() {
       {confirmarDeNovo && (
         <ConfirmModal titulo="Cadastrar o rosto de novo?" mensagem="As amostras atuais serão trocadas pelas novas."
           confirmar="Cadastrar de novo" aoConfirmar={() => void cadastrar(true)} aoCancelar={() => setConfirmarDeNovo(false)} />
+      )}
+      {confirmar === 'excluir' && (
+        <ConfirmModal titulo="Excluir o aluno?"
+          mensagem="Nome, CPF, telefone, e-mail e o rosto serão apagados. O histórico de passagens fica só com o código do aluno. Não dá para desfazer."
+          confirmar="Excluir" carregando={enviando} aoConfirmar={() => void excluir()} aoCancelar={() => setConfirmar(null)} />
+      )}
+      {confirmar === 'revogar' && (
+        <ConfirmModal titulo="Revogar o consentimento?"
+          mensagem="O rosto do aluno será apagado e a catraca deixa de reconhecê-lo até um novo aceite e um novo cadastro do rosto."
+          confirmar="Revogar" carregando={enviando} aoConfirmar={() => void revogar()} aoCancelar={() => setConfirmar(null)} />
+      )}
+      {termo && (
+        <Modal titulo={`Termo de consentimento ${termo.versao}`} aoFechar={() => setTermo(null)}>
+          <div className="max-h-72 overflow-y-auto whitespace-pre-line rounded-lg bg-purple-50/60 p-4 text-sm text-zinc-700">{termo.texto}</div>
+          <p className="mt-3 text-sm text-zinc-600">Registre só se o aluno leu o termo e autorizou de novo o uso da biometria facial.</p>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variante="secundario" onClick={() => setTermo(null)}>Cancelar</Button>
+            <Button carregando={enviando} onClick={() => void registrarAceite()}>Registrar aceite</Button>
+          </div>
+        </Modal>
       )}
       {cadastrando && <ModalDoRosto />}
     </>

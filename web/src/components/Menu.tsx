@@ -4,6 +4,7 @@ import { IconeSair } from './ui/Icones'
 
 const ITENS = [
   { rota: '/alunos', rotulo: 'Alunos', soAdmin: false },
+  { rota: '/acessos', rotulo: 'Acessos', soAdmin: false },
   { rota: '/usuarios', rotulo: 'Usuários', soAdmin: true },
 ]
 

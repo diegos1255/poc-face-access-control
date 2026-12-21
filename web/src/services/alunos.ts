@@ -35,3 +35,17 @@ export async function cadastrarRosto(id: string, substituir: boolean): Promise<{
 export async function termoVigente(): Promise<Termo> {
   return (await api.get<Termo>('/termo')).data
 }
+
+/** 204: tudo apagado; 202: os dados pessoais já sumiram e a biometria será apagada quando o face-service voltar. */
+export async function excluirAluno(id: string): Promise<{ pendente: boolean }> {
+  const resposta = await api.delete(`/alunos/${id}`)
+  return { pendente: resposta.status === 202 }
+}
+
+export async function revogarConsentimento(id: string): Promise<void> {
+  await api.delete(`/alunos/${id}/consentimento`)
+}
+
+export async function registrarConsentimento(id: string, versaoTermo: string): Promise<void> {
+  await api.post(`/alunos/${id}/consentimento`, { versaoTermo })
+}

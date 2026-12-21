@@ -3,6 +3,7 @@ import { Layout } from './components/Layout'
 import { AuthProvider } from './contexts/AuthProvider'
 import { ToastProvider } from './contexts/ToastProvider'
 import { RotaDeEntrada, RotaDoPapel, RotaProtegida } from './guards/Rotas'
+import Acessos from './pages/Acessos'
 import Alunos from './pages/Alunos'
 import DetalheAluno from './pages/DetalheAluno'
 import Login from './pages/Login'
@@ -22,6 +23,7 @@ export function Rotas() {
           <Route path="/alunos" element={<Alunos />} />
           <Route path="/alunos/novo" element={<NovoAluno />} />
           <Route path="/alunos/:id" element={<DetalheAluno />} />
+          <Route path="/acessos" element={<Acessos />} />
           <Route element={<RotaDoPapel papel="ADMIN" />}>
             <Route path="/usuarios" element={<UsuariosPainel />} />
           </Route>

@@ -7,6 +7,21 @@ export const TEXTO_DA_SITUACAO: Record<SituacaoAluno, string> = {
   EXCLUIDO: 'Excluído',
 }
 
+const SO_HORA = new Intl.DateTimeFormat('pt-BR', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo',
+})
+const SO_DIA = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/Sao_Paulo' })
+
+/** HH:mm:ss no fuso de São Paulo. */
+export function formatHora(iso: string): string {
+  return SO_HORA.format(new Date(iso))
+}
+
+/** Hoje em São Paulo, no formato aaaa-mm-dd (o do campo de data e da API). */
+export function hojeEmSaoPaulo(): string {
+  return SO_DIA.format(new Date())
+}
+
 const DATA_HORA = new Intl.DateTimeFormat('pt-BR', {
   day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo',
 })

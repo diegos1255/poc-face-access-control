@@ -154,4 +154,92 @@ describe('REQ-10 detalhe do aluno', () => {
     expect(alunos.alterarSituacao).toHaveBeenCalledWith('a-maria', 'INADIMPLENTE')
     expect(await screen.findByText('Situação alterada para Inadimplente')).toBeInTheDocument()
   })
+
+  it('excluir: confirma, chama o DELETE, avisa "Aluno excluído" e volta para a lista', async () => {
+    vi.mocked(alunos.excluirAluno).mockResolvedValue({ pendente: false })
+    vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 1, tamanho: 20, totalItens: 0, totalPaginas: 0 })
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir aluno' }))
+    const dialogo = screen.getByRole('dialog')
+    expect(alunos.excluirAluno).not.toHaveBeenCalled()
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Excluir' }))
+
+    expect(await screen.findByText('Aluno excluído')).toBeInTheDocument()
+    expect(alunos.excluirAluno).toHaveBeenCalledWith('a-maria')
+    expect(await screen.findByRole('heading', { name: 'Alunos' })).toBeInTheDocument()
+  })
+
+  it('excluir com o face-service fora (202) avisa que a biometria será apagada depois', async () => {
+    vi.mocked(alunos.excluirAluno).mockResolvedValue({ pendente: true })
+    vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 1, tamanho: 20, totalItens: 0, totalPaginas: 0 })
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir aluno' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' }))
+
+    expect(await screen.findByText('Exclusão registrada; a biometria será apagada quando o serviço voltar')).toBeInTheDocument()
+  })
+
+  it('durante a exclusão o botão fica travado: duplo clique manda um DELETE só', async () => {
+    const resposta = pendente<{ pendente: boolean }>()
+    vi.mocked(alunos.excluirAluno).mockReturnValue(resposta.promessa)
+    vi.mocked(alunos.listarAlunos).mockResolvedValue({ itens: [], pagina: 1, tamanho: 20, totalItens: 0, totalPaginas: 0 })
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir aluno' }))
+    const excluir = within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' })
+    await userEvent.click(excluir)
+    await userEvent.click(excluir)
+
+    expect(alunos.excluirAluno).toHaveBeenCalledTimes(1)
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /Cancelar/ })).toBeDisabled()
+    await act(async () => resposta.resolver({ pendente: false }))
+  })
+
+  it('revogar: confirma, chama o DELETE do consentimento e recarrega', async () => {
+    vi.mocked(alunos.revogarConsentimento).mockResolvedValue()
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Revogar consentimento' }))
+    vi.mocked(alunos.detalharAluno).mockResolvedValue({
+      ...MARIA_DETALHE, consentimento: { ...MARIA_DETALHE.consentimento!, vigente: false, revogadoEm: '2026-12-21T14:00:00Z' },
+    })
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revogar' }))
+
+    expect(await screen.findByText('Consentimento revogado; o rosto será apagado do reconhecimento')).toBeInTheDocument()
+    expect(alunos.revogarConsentimento).toHaveBeenCalledWith('a-maria')
+    expect(await screen.findByRole('button', { name: 'Registrar novo consentimento' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Revogar consentimento' })).not.toBeInTheDocument()
+  })
+
+  it('novo consentimento depois da revogação usa a versão vigente do termo', async () => {
+    vi.mocked(alunos.detalharAluno).mockResolvedValue({
+      ...MARIA_DETALHE, consentimento: { ...MARIA_DETALHE.consentimento!, vigente: false, revogadoEm: '2026-12-21T14:00:00Z' },
+    })
+    vi.mocked(alunos.termoVigente).mockResolvedValue({ versao: '2026-12-v1', texto: 'Texto do termo' })
+    vi.mocked(alunos.registrarConsentimento).mockResolvedValue()
+    renderizar('/alunos/a-maria')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar novo consentimento' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText('Texto do termo')).toBeInTheDocument()
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Registrar aceite' }))
+
+    expect(await screen.findByText('Consentimento registrado')).toBeInTheDocument()
+    expect(alunos.registrarConsentimento).toHaveBeenCalledWith('a-maria', '2026-12-v1')
+  })
+
+  it('aluno excluído não mostra os botões de excluir e revogar', async () => {
+    vi.mocked(alunos.detalharAluno).mockResolvedValue({
+      ...MARIA_DETALHE, nome: 'EXCLUÍDO', cpfMascarado: null, situacao: 'EXCLUIDO',
+      consentimento: { ...MARIA_DETALHE.consentimento!, vigente: false, revogadoEm: '2026-12-21T14:00:00Z' },
+    })
+    renderizar('/alunos/a-maria')
+
+    await screen.findByRole('heading', { name: 'EXCLUÍDO' })
+    expect(screen.queryByRole('button', { name: 'Excluir aluno' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Revogar consentimento' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Registrar novo consentimento' })).not.toBeInTheDocument()
+  })
 })

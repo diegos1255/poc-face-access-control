@@ -20,6 +20,7 @@ public final class FaceServiceFalso {
     private static volatile String corpoCadastro;
     private static volatile int statusExclusao;
     private static volatile long atrasoMs;
+    private static volatile long atrasoExclusaoMs;
     /** Roda no meio do pedido, antes da resposta: simula o que acontece enquanto o face-service trabalha. */
     private static volatile Runnable aoExcluir = () -> { };
     private static volatile Runnable aoCadastrar = () -> { };
@@ -50,6 +51,7 @@ public final class FaceServiceFalso {
         corpoCadastro = "{\"alunoId\":\"x\",\"amostras\":5}";
         statusExclusao = 204;
         atrasoMs = 0;
+        atrasoExclusaoMs = 0;
         aoExcluir = () -> { };
         aoCadastrar = () -> { };
         PEDIDOS.clear();
@@ -73,8 +75,23 @@ public final class FaceServiceFalso {
         aoCadastrar = acao;
     }
 
+    public static void atrasarExclusao(long ms) {
+        atrasoExclusaoMs = ms;
+    }
+
     public static void atrasarCadastro(long ms) {
         atrasoMs = ms;
+    }
+
+    private static void dormir(long ms) {
+        if (ms <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static void responder(HttpExchange troca) throws IOException {
@@ -84,18 +101,13 @@ public final class FaceServiceFalso {
         TOKENS.add(String.valueOf(troca.getRequestHeaders().getFirst("X-Service-Token")));
         if ("DELETE".equals(metodo)) {
             aoExcluir.run();
+            dormir(atrasoExclusaoMs);
             troca.sendResponseHeaders(statusExclusao, -1);
             troca.close();
             return;
         }
         aoCadastrar.run();
-        if (atrasoMs > 0) {
-            try {
-                Thread.sleep(atrasoMs);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        dormir(atrasoMs);
         byte[] corpo = corpoCadastro.getBytes(StandardCharsets.UTF_8);
         troca.getResponseHeaders().add("Content-Type", "application/json");
         try {

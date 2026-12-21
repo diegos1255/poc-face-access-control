@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import br.com.academia.accessapi.integration.face.FaceServiceClient;
+import br.com.academia.accessapi.model.enums.SituacaoAluno;
 import br.com.academia.accessapi.model.enums.SituacaoBiometria;
 import br.com.academia.accessapi.repository.AlunoRepository;
 import br.com.academia.accessapi.repository.PendenciaBiometriaRepository;
@@ -79,21 +80,33 @@ public class PendenciaBiometriaJob {
         } catch (RuntimeException e) {
             String erro = e.getClass().getSimpleName();
             Integer falhas = transacao.execute(status -> {
-                pendencias.somarTentativa(alunoId, erro);
-                int total = pendencias.tentativasDa(alunoId);
+                if (pendencias.somarTentativa(alunoId, erro) == 0) {
+                    return null; // resolvida no meio por um cadastro (PendenciasAntesDoCadastro ou o do próprio aluno)
+                }
+                int total = pendencias.tentativasDa(alunoId).orElse(1);
                 pendencias.adiar(alunoId, agora.plus(intervaloDepoisDe(total)));
                 return total;
             });
-            log.warn("pendencia falhou de novo aluno_id={} tentativas={} erro={}", alunoId, falhas, erro);
+            if (falhas == null) {
+                log.info("pendencia ja resolvida por outro caminho aluno_id={}", alunoId);
+            } else {
+                log.warn("pendencia falhou de novo aluno_id={} tentativas={} erro={}", alunoId, falhas, erro);
+            }
             return;
         }
         transacao.executeWithoutResult(status -> {
             if (pendencias.remover(alunoId) == 0) {
                 // um cadastro do rosto terminou no meio e já tirou a pendência: os vetores dele podem ter sido
                 // apagados agora; o aluno volta a PENDENTE (nega a catraca) em vez de ficar CADASTRADA sem vetor
-                alunos.travar(alunoId).filter(a -> a.getBiometria() == SituacaoBiometria.CADASTRADA)
-                    .ifPresent(a -> a.setBiometria(SituacaoBiometria.PENDENTE));
-                log.warn("pendencia ja removida por um cadastro; biometria volta a pendente aluno_id={}", alunoId);
+                // (aluno excluído: quem tirou a pendência foi a limpeza antes de outro cadastro; nada a corrigir)
+                alunos.travar(alunoId)
+                    .filter(a -> a.getSituacao() != SituacaoAluno.EXCLUIDO
+                        && a.getBiometria() == SituacaoBiometria.CADASTRADA)
+                    .ifPresent(a -> {
+                        a.setBiometria(SituacaoBiometria.PENDENTE);
+                        log.warn("pendencia ja removida por um cadastro; biometria volta a pendente aluno_id={}",
+                            alunoId);
+                    });
             } else {
                 log.info("pendencia resolvida aluno_id={}", alunoId);
             }

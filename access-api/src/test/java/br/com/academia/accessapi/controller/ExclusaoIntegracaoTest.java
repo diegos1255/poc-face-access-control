@@ -146,6 +146,30 @@ class ExclusaoIntegracaoTest extends IntegracaoBase {
     }
 
     @Test
+    void jobNaoQuebraSeOutraLimpezaResolveuAPendenciaDuranteODelete() {
+        FaceServiceFalso.exclusaoResponde(503);
+        recepcao.delete("/api/alunos/" + maria);
+        String pedro = recepcao.post("/api/alunos", Map.of("nome", "Pedro Alves", "cpf", "123.456.789-09",
+            "consentimentoBiometria", true, "versaoTermo", "2026-12-v1")).corpo().get("id").asString();
+        recepcao.delete("/api/alunos/" + pedro);
+        jdbc.update("UPDATE pendencia_biometria SET proxima_tentativa = now() - interval '1 minute'");
+        String biometriaAntes = jdbc.queryForObject("SELECT biometria FROM aluno WHERE id = ?::uuid", String.class,
+            maria);
+        // o DELETE do job falha, mas no meio dele a limpeza de um cadastro tira a pendência da Maria
+        FaceServiceFalso.duranteAExclusao(() ->
+            jdbc.update("DELETE FROM pendencia_biometria WHERE aluno_id = ?::uuid", maria));
+        FaceServiceFalso.PEDIDOS.clear();
+
+        job.executar();
+
+        assertThat(FaceServiceFalso.PEDIDOS).contains("DELETE /rostos/" + maria, "DELETE /rostos/" + pedro);
+        assertThat(jdbc.queryForObject("SELECT tentativas FROM pendencia_biometria WHERE aluno_id = ?::uuid",
+            Integer.class, pedro)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT biometria FROM aluno WHERE id = ?::uuid", String.class, maria))
+            .isEqualTo(biometriaAntes);
+    }
+
+    @Test
     void jobNaoTentaAntesDaHora() {
         FaceServiceFalso.exclusaoResponde(503);
         recepcao.delete("/api/alunos/" + maria);

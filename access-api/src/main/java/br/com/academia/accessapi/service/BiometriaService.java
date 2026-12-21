@@ -38,10 +38,12 @@ public class BiometriaService {
     private final FaceServiceClient faceService;
     private final TransactionTemplate transacao;
     private final Clock relogio;
+    private final PendenciasAntesDoCadastro pendenciasDeOutros;
 
     public BiometriaService(AlunoRepository alunos, ConsentimentoRepository consentimentos,
             PendenciaBiometriaRepository pendencias, FaceServiceClient faceService, TransactionTemplate transacao,
-            Clock relogio) {
+            Clock relogio, PendenciasAntesDoCadastro pendenciasDeOutros) {
+        this.pendenciasDeOutros = pendenciasDeOutros;
         this.alunos = alunos;
         this.consentimentos = consentimentos;
         this.pendencias = pendencias;
@@ -52,6 +54,7 @@ public class BiometriaService {
 
     public BiometriaResposta cadastrar(UUID alunoId, boolean substituir) {
         boolean substituirNoFaceService = Boolean.TRUE.equals(transacao.execute(status -> conferir(alunoId, substituir)));
+        pendenciasDeOutros.resolver(alunoId);
         int amostras;
         try {
             amostras = faceService.cadastrar(alunoId, substituirNoFaceService);
@@ -66,7 +69,12 @@ public class BiometriaService {
             log.warn("face-service indisponível aluno_id={} causa={}", alunoId, e.getMessage());
             throw indisponivel();
         } catch (FaceServiceErroException e) {
-            throw new ApiException(HttpStatus.valueOf(e.getStatus()), e.getCodigo(), e.getMessage());
+            if (e.getOutroAlunoId() != null) {
+                log.warn("cadastro do rosto recusado code={} aluno_id={} outro_aluno_id={}", e.getCodigo(), alunoId,
+                    e.getOutroAlunoId());
+            }
+            throw new ApiException(HttpStatus.valueOf(e.getStatus()), e.getCodigo(), e.getMessage(),
+                e.getOutroAlunoId());
         }
         boolean aindaPode = Boolean.TRUE.equals(transacao.execute(status -> {
             var aluno = alunos.travar(alunoId).orElse(null);

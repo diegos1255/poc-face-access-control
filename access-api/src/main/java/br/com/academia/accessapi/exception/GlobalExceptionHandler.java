@@ -28,7 +28,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErroResposta> regra(ApiException e) {
-        return resposta(e.getStatus(), e.getCodigo(), e.getMessage(), List.of());
+        return ResponseEntity.status(e.getStatus()).body(new ErroResposta(OffsetDateTime.now().toString(),
+            e.getStatus().value(), e.getCodigo(), e.getMessage(), List.of(), e.getOutroAlunoId()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

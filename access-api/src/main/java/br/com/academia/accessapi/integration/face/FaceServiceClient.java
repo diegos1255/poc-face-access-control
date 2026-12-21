@@ -90,10 +90,12 @@ public class FaceServiceClient {
         int status = resposta.getStatusCode().value();
         String codigo = "FACE_SERVICE_INDISPONIVEL";
         String mensagem = "erro no serviço de reconhecimento";
+        UUID outroAlunoId = null;
         try {
             var corpo = json.readTree(resposta.getBody());
             codigo = corpo.path("code").asString(codigo);
             mensagem = corpo.path("message").asString(mensagem);
+            outroAlunoId = uuidOuNulo(corpo.path("outroAlunoId").asString(null));
         } catch (JacksonException e) {
             // corpo fora do formato: ficam o código e a mensagem genéricos
         }
@@ -101,6 +103,20 @@ public class FaceServiceClient {
             // 400, 401 e 500 do face-service são erro de configuração ou interno: para o painel, serviço indisponível
             throw new FaceServiceIndisponivelException("face-service respondeu " + status + " " + codigo, null);
         }
-        throw new FaceServiceErroException(status, codigo, mensagem);
+        throw new FaceServiceErroException(status, codigo, mensagem, outroAlunoId);
+    }
+
+    private static UUID uuidOuNulo(String valor) {
+        try {
+            return valor == null ? null : UUID.fromString(valor);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Conexão recusada ou sem resposta no prazo: o face-service está fora (REQ-16, pendências antes do cadastro). */
+    public static boolean foraDoAr(RuntimeException e) {
+        return e instanceof FaceServiceTimeoutException
+            || (e instanceof FaceServiceIndisponivelException && e.getCause() instanceof ResourceAccessException);
     }
 }

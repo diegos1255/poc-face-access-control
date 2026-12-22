@@ -61,18 +61,19 @@ class MenuIntegracaoTest extends IntegracaoBase {
     }
 
     @Test
-    void recepcaoRecebeAlunosEAcessosNessaOrdem() {
+    void recepcaoRecebeDashboardAlunosEAcessosNessaOrdem() {
         Resposta menus = recepcao.get("/api/menus");
 
         assertThat(menus.status()).isEqualTo(200);
         assertThat(menus.corpo().toString()).isEqualTo(
-            "[{\"codigo\":\"ALUNOS\",\"rotulo\":\"Alunos\",\"rota\":\"/alunos\"},"
+            "[{\"codigo\":\"DASHBOARD\",\"rotulo\":\"Dashboard\",\"rota\":\"/dashboard\"},"
+                + "{\"codigo\":\"ALUNOS\",\"rotulo\":\"Alunos\",\"rota\":\"/alunos\"},"
                 + "{\"codigo\":\"ACESSOS\",\"rotulo\":\"Acessos\",\"rota\":\"/acessos\"}]");
     }
 
     @Test
-    void adminRecebeOsTresMenus() {
-        assertThat(codigos(admin.get("/api/menus"))).containsExactly("ALUNOS", "ACESSOS", "USUARIOS");
+    void adminRecebeOsQuatroMenus() {
+        assertThat(codigos(admin.get("/api/menus"))).containsExactly("DASHBOARD", "ALUNOS", "ACESSOS", "USUARIOS");
     }
 
     @Test
@@ -99,7 +100,7 @@ class MenuIntegracaoTest extends IntegracaoBase {
 
         assertThat(resposta.status()).isEqualTo(403);
         assertThat(resposta.corpo().get("code").asString()).isEqualTo("SEM_PERMISSAO");
-        assertThat(codigos(admin.get("/api/menus"))).containsExactly("ACESSOS", "USUARIOS");
+        assertThat(codigos(admin.get("/api/menus"))).containsExactly("DASHBOARD", "ACESSOS", "USUARIOS");
     }
 
     @Test
@@ -135,14 +136,14 @@ class MenuIntegracaoTest extends IntegracaoBase {
 
     @Test
     void menusComAMesmaOrdemSaemPeloCodigo() {
-        // AGENDA entra depois de USUARIOS e empata com ele (3): só o desempate por código a põe antes
+        // RELATORIOS empata com DASHBOARD (0) e AGENDA com USUARIOS (3): só o desempate por código os ordena
         jdbc.update("INSERT INTO menu (codigo, rotulo, rota, ordem) VALUES ('RELATORIOS', 'Relatórios', '/relatorios', 0)");
         jdbc.update("INSERT INTO menu (codigo, rotulo, rota, ordem) VALUES ('AGENDA', 'Agenda', '/agenda', 3)");
         ligarMenu("ADMIN", "RELATORIOS");
         ligarMenu("ADMIN", "AGENDA");
 
         assertThat(codigos(admin.get("/api/menus")))
-            .containsExactly("RELATORIOS", "ALUNOS", "ACESSOS", "AGENDA", "USUARIOS");
+            .containsExactly("DASHBOARD", "RELATORIOS", "ALUNOS", "ACESSOS", "AGENDA", "USUARIOS");
     }
 
     @Test
@@ -247,9 +248,9 @@ class MenuIntegracaoTest extends IntegracaoBase {
     }
 
     @Test
-    void primeiroAcessoCriaOAdminComOsTresMenus() {
+    void primeiroAcessoCriaOAdminComOsQuatroMenus() {
         assertThat(jdbc.queryForObject("SELECT p.codigo FROM usuario_painel u JOIN perfil p ON p.id = u.perfil_id "
             + "WHERE u.email = 'diego@academia.local'", String.class)).isEqualTo("ADMIN");
-        assertThat(codigos(admin.get("/api/menus"))).containsExactly("ALUNOS", "ACESSOS", "USUARIOS");
+        assertThat(codigos(admin.get("/api/menus"))).containsExactly("DASHBOARD", "ALUNOS", "ACESSOS", "USUARIOS");
     }
 }

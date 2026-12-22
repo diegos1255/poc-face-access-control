@@ -35,6 +35,22 @@ public interface AlunoRepository extends JpaRepository<Aluno, UUID> {
 
     List<AlunoParaAcesso> findParaAcessoByIdIn(Collection<UUID> ids);
 
+    /**
+     * Contagem por situação e biometria numa consulta só (as duas roscas saem da mesma foto do banco), sem carregar
+     * os alunos nem decifrar nada (REQ-19).
+     */
+    @Query("select a.situacao as situacao, a.biometria as biometria, count(a) as quantidade from Aluno a "
+        + "where a.situacao <> :fora group by a.situacao, a.biometria")
+    List<Contagem> contarPorSituacaoEBiometriaExceto(SituacaoAluno fora);
+
+    interface Contagem {
+        SituacaoAluno getSituacao();
+
+        SituacaoBiometria getBiometria();
+
+        long getQuantidade();
+    }
+
     interface AlunoParaAcesso {
         UUID getId();
 

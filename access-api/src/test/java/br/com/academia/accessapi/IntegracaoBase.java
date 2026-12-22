@@ -74,24 +74,24 @@ public abstract class IntegracaoBase {
         return Base64.getEncoder().encodeToString(chave);
     }
 
-    /** Volta ao que a V5 grava (o MigracaoPerfilTest confere a V5 em si); os testes só mexem nestas tabelas. */
+    /** Volta ao que a V5 e a V6 gravam (o MigracaoPerfilTest confere a V5 e a V6); os testes só mexem nestas tabelas. */
     private void restaurarPerfisEMenus() {
-        jdbc.update("DELETE FROM menu WHERE codigo NOT IN ('ALUNOS', 'ACESSOS', 'USUARIOS')");
-        jdbc.update("UPDATE menu SET (rotulo, rota, ordem) = (CASE codigo WHEN 'ALUNOS' THEN 'Alunos' WHEN 'ACESSOS' "
-            + "THEN 'Acessos' ELSE 'Usuários' END, '/' || lower(codigo), CASE codigo WHEN 'ALUNOS' THEN 1 "
-            + "WHEN 'ACESSOS' THEN 2 ELSE 3 END)");
+        jdbc.update("DELETE FROM menu WHERE codigo NOT IN ('DASHBOARD', 'ALUNOS', 'ACESSOS', 'USUARIOS')");
+        jdbc.update("UPDATE menu SET (rotulo, rota, ordem) = (CASE codigo WHEN 'DASHBOARD' THEN 'Dashboard' "
+            + "WHEN 'ALUNOS' THEN 'Alunos' WHEN 'ACESSOS' THEN 'Acessos' ELSE 'Usuários' END, '/' || lower(codigo), "
+            + "CASE codigo WHEN 'DASHBOARD' THEN 0 WHEN 'ALUNOS' THEN 1 WHEN 'ACESSOS' THEN 2 ELSE 3 END)");
         jdbc.update("DELETE FROM perfil WHERE codigo NOT IN ('ADMIN', 'RECEPCAO')");
         jdbc.update("INSERT INTO perfil (codigo, nome) VALUES ('ADMIN', 'Administrador'), ('RECEPCAO', 'Recepção') "
             + "ON CONFLICT (codigo) DO UPDATE SET nome = EXCLUDED.nome");
         jdbc.update("DELETE FROM perfil_menu");
         jdbc.update("INSERT INTO perfil_menu (perfil_id, menu_id) SELECT p.id, m.id FROM perfil p, menu m "
-            + "WHERE p.codigo = 'ADMIN' OR m.codigo IN ('ALUNOS', 'ACESSOS')");
+            + "WHERE p.codigo = 'ADMIN' OR m.codigo IN ('DASHBOARD', 'ALUNOS', 'ACESSOS')");
     }
 
     @BeforeEach
     void limparBanco() {
         jdbc.execute("TRUNCATE acesso, consentimento, pendencia_biometria, aluno, tentativa_login, usuario_painel CASCADE");
-        restaurarPerfisEMenus(); // a carga da V5: os testes de menu mexem em perfil_menu pelo banco, como o DBeaver
+        restaurarPerfisEMenus(); // a carga da V5 e da V6: os testes de menu mexem em perfil_menu pelo banco, como o DBeaver
         FaceServiceFalso.reiniciar();
     }
 

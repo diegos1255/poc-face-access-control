@@ -54,3 +54,40 @@ export function IconeLapis(props: SVGProps<SVGSVGElement>) {
     </Icone>
   )
 }
+
+export function IconeDashboard(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icone {...props}>
+      <rect x="3" y="3" width="7" height="9" rx="1.5" />
+      <rect x="14" y="3" width="7" height="5" rx="1.5" />
+      <rect x="14" y="12" width="7" height="9" rx="1.5" />
+      <rect x="3" y="16" width="7" height="5" rx="1.5" />
+    </Icone>
+  )
+}
+
+export function IconeAlunos(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icone {...props}>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5.5-5-6" />
+    </Icone>
+  )
+}
+
+export function IconeAcessos(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icone {...props}>
+      <path d="M4 4h4v16H4ZM11 12h9M16 8l4 4-4 4" />
+    </Icone>
+  )
+}
+
+export function IconeUsuarios(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icone {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 4-7 8-7s8 3 8 7" />
+    </Icone>
+  )
+}

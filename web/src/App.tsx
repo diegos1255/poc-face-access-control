@@ -5,6 +5,7 @@ import { ToastProvider } from './contexts/ToastProvider'
 import { Inicio, RotaDeEntrada, RotaDoMenu, RotaProtegida } from './guards/Rotas'
 import Acessos from './pages/Acessos'
 import Alunos from './pages/Alunos'
+import Dashboard from './pages/Dashboard'
 import DetalheAluno from './pages/DetalheAluno'
 import Login from './pages/Login'
 import NovoAluno from './pages/NovoAluno'
@@ -24,6 +25,7 @@ export function Rotas() {
           <Route path="/" element={<Inicio />} />
           {/* as telas abrem pelos menus do perfil (REQ-17); nenhuma URL leva id (REQ-18) */}
           <Route element={<RotaDoMenu />}>
+            <Route path={TELAS.dashboard} element={<Dashboard />} />
             <Route path={TELAS.alunos} element={<Alunos />} />
             <Route path={TELAS.novoAluno} element={<NovoAluno />} />
             <Route path={TELAS.detalheAluno} element={<DetalheAluno />} />

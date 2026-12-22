@@ -28,7 +28,7 @@ describe('REQ-17 menus do perfil vindos da API', () => {
     vi.mocked(usuarios.listarUsuarios).mockResolvedValue([])
   })
 
-  it('o topo mostra os menus na ordem da API', async () => {
+  it('o menu lateral mostra os menus na ordem da API', async () => {
     logadoComo(ADMIN, [MENU_ALUNOS, MENU_ACESSOS, MENU_USUARIOS])
     renderizar('/alunos')
 
@@ -36,7 +36,20 @@ describe('REQ-17 menus do perfil vindos da API', () => {
     expect(telas()).toEqual(['Alunos', 'Acessos', 'Usuários'])
   })
 
-  it('sem o menu Usuários: o topo não tem "Usuários" e /usuarios volta para a rota padrão com "Sem permissão"', async () => {
+  it('as telas ficam no menu lateral; o topo só tem quem está conectado e o Sair', async () => {
+    logadoComo(ADMIN, [MENU_ALUNOS, MENU_ACESSOS, MENU_USUARIOS])
+    renderizar('/alunos')
+
+    await screen.findByText('Nenhum aluno cadastrado')
+    const lateral = screen.getByRole('complementary')
+    expect(within(lateral).getByRole('list', { name: 'Telas' })).toBeInTheDocument()
+    const topo = screen.getByRole('group', { name: 'Conta' })
+    expect(within(topo).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(topo).getByText('Conectado como')).toBeInTheDocument()
+    expect(within(topo).getByRole('button', { name: 'Sair' })).toBeInTheDocument()
+  })
+
+  it('sem o menu Usuários: o menu lateral não tem "Usuários" e /usuarios volta para a rota padrão com "Sem permissão"', async () => {
     logadoComo(RECEPCAO, [MENU_ALUNOS, MENU_ACESSOS])
     renderizar('/usuarios')
 

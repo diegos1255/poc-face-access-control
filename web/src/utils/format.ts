@@ -51,3 +51,9 @@ export function mascararTelefone(valor: string): string {
   if (resto.length <= meio) return `(${d.slice(0, 2)}) ${resto}`
   return `(${d.slice(0, 2)}) ${resto.slice(0, meio)}-${resto.slice(meio)}`
 }
+
+/** aaaa-mm-dd (dia da API) → dd/MM, para eixos e resumos curtos. */
+export function formatDiaMes(data: string): string {
+  const [, mes, dia] = data.split('-')
+  return `${dia}/${mes}`
+}

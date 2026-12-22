@@ -53,11 +53,12 @@ export function erroDaApi(status: number, code: string, message: string, fieldEr
 export const ADMIN: Usuario = { id: 'u-admin', nome: 'Diego', perfil: { codigo: 'ADMIN', nome: 'Administrador' } }
 export const RECEPCAO: Usuario = { id: 'u-ana', nome: 'Ana', perfil: { codigo: 'RECEPCAO', nome: 'Recepção' } }
 
+export const MENU_DASHBOARD: MenuItem = { codigo: 'DASHBOARD', rotulo: 'Dashboard', rota: '/dashboard' }
 export const MENU_ALUNOS: MenuItem = { codigo: 'ALUNOS', rotulo: 'Alunos', rota: '/alunos' }
 export const MENU_ACESSOS: MenuItem = { codigo: 'ACESSOS', rotulo: 'Acessos', rota: '/acessos' }
 export const MENU_USUARIOS: MenuItem = { codigo: 'USUARIOS', rotulo: 'Usuários', rota: '/usuarios' }
 
-/** Os menus que a V5 dá a cada perfil; o teste pode passar outros (o painel só segue o que a API devolve). */
+/** Os menus da V5 de cada perfil, sem o Dashboard da V6 (os testes do dashboard o passam); o painel só segue a API. */
 function menusDaCarga(usuario: Usuario) {
   return usuario.perfil.codigo === 'ADMIN' ? [MENU_ALUNOS, MENU_ACESSOS, MENU_USUARIOS] : [MENU_ALUNOS, MENU_ACESSOS]
 }

@@ -5,21 +5,10 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Table, type Coluna } from '../components/ui/Table'
 import { useToast } from '../hooks/useContextos'
 import { listarAcessos } from '../services/acessos'
-import type { Acesso, MotivoAcesso } from '../types/acesso'
+import type { Acesso } from '../types/acesso'
 import { extractApiError } from '../utils/apiError'
 import { formatHora, hojeEmSaoPaulo } from '../utils/format'
-
-/** Os mesmos textos da janela da catraca (seção 7). */
-const TEXTO_DO_MOTIVO: Record<MotivoAcesso, string> = {
-  OK: 'liberado',
-  DESCONHECIDO: 'desconhecido',
-  FRAUDE: 'foto ou tela detectada',
-  INADIMPLENTE: 'mensalidade em atraso',
-  INATIVO: 'aluno inativo',
-  EXCLUIDO: 'aluno excluído',
-  SEM_CONSENTIMENTO: 'sem consentimento',
-  SEM_BIOMETRIA: 'biometria não cadastrada',
-}
+import { TEXTO_DO_MOTIVO } from '../utils/motivos'
 
 const COLUNAS: Coluna<Acesso>[] = [
   { titulo: 'Hora', valor: (a) => <span className="tabular-nums">{formatHora(a.ocorridoEm)}</span> },

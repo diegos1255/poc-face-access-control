@@ -636,6 +636,29 @@
           }
         }
       ]
+    },
+    {
+      "name": "Dashboard (menu DASHBOARD)",
+      "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard"
+              ]
+            },
+            "description": "Só logado e com o menu DASHBOARD no perfil (403 SEM_PERMISSAO sem ele). Só contagens, sem nome, CPF ou id de aluno: alunosPorSituacao e biometria (sem os excluídos), acessosHoje, negadosHojePorMotivo (do maior para o menor) e acessosUltimos7Dias (7 itens, do mais antigo a hoje). Hoje e os 7 dias no horário de Brasília."
+          }
+        }
+      ]
     }
   ]
 }
